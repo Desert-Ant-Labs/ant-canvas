@@ -9,23 +9,65 @@ function parseSparkline(raw: string): number[] {
     .filter((n) => Number.isFinite(n));
 }
 
+/**
+ * Fritsch-Carlson monotone cubic Hermite spline: smooth on gentle curves while
+ * strictly bounded between neighboring points so spikey or step data never overshoots.
+ */
 function smoothPath(pts: Array<[number, number]>): string {
-  if (pts.length < 2) return "";
-  if (pts.length === 2) {
+  const n = pts.length;
+  if (n < 2) return "";
+  if (n === 2) {
     return `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)} L${pts[1][0].toFixed(1)},${pts[1][1].toFixed(1)}`;
   }
+
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dxi = Math.max(1e-6, pts[i + 1][0] - pts[i][0]);
+    const dyi = pts[i + 1][1] - pts[i][1];
+    dx.push(dxi);
+    dy.push(dyi);
+    slope.push(dyi / dxi);
+  }
+
+  const m: number[] = new Array(n).fill(0);
+  m[0] = slope[0];
+  m[n - 1] = slope[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (slope[i - 1] * slope[i] <= 0) {
+      m[i] = 0; // Local extremum or flat segment: zero tangent prevents overshoot
+    } else {
+      m[i] = (slope[i - 1] + slope[i]) / 2;
+    }
+  }
+
+  // Clamp tangents to preserve monotonicity on steep spikes
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(slope[i]) < 1e-9) {
+      m[i] = 0;
+      m[i + 1] = 0;
+    } else {
+      const a = m[i] / slope[i];
+      const b = m[i + 1] / slope[i];
+      const r = Math.hypot(a, b);
+      if (r > 3) {
+        const t = 3 / r;
+        m[i] = t * a * slope[i];
+        m[i + 1] = t * b * slope[i];
+      }
+    }
+  }
+
   const d = [`M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
-    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
-    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const cp1x = pts[i][0] + h;
+    const cp1y = pts[i][1] + m[i] * h;
+    const cp2x = pts[i + 1][0] - h;
+    const cp2y = pts[i + 1][1] - m[i + 1] * h;
     d.push(
-      `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
+      `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${pts[i + 1][0].toFixed(1)},${pts[i + 1][1].toFixed(1)}`
     );
   }
   return d.join(" ");
@@ -40,10 +82,11 @@ function renderSparklineSvg(values: number[], tone: "positive" | "negative" | "n
   const padR = 6;
   const min = Math.min(...values);
   const max = Math.max(...values);
+  const isFlat = Math.abs(max - min) < 1e-9;
   const span = Math.max(1e-9, max - min);
   const pts: Array<[number, number]> = values.map((v, i) => {
     const x = (i / (values.length - 1)) * (w - padR);
-    const y = h - padB - ((v - min) / span) * (h - padT - padB);
+    const y = isFlat ? h * 0.55 : h - padB - ((v - min) / span) * (h - padT - padB);
     return [x, y];
   });
   const d = smoothPath(pts);
