@@ -96,7 +96,7 @@ test("theme cascade overrides preset, fonts, accent, and guarantees WCAG contras
 
   // CSS injection attempts are rejected cleanly
   const safe = resolveTheme([{ accent: "red; background:url(javascript:alert(1))", font: "Inter; } body{}" }]);
-  assert.equal(safe.accent, "#1c525d");
+  assert.equal(safe.accent, "#181b20");
   assert.ok(!safe.font.includes(";"));
 
   // Single-accent derivation returns 6 distinct colors

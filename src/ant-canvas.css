@@ -14,14 +14,14 @@
   --av-grid: rgba(14, 17, 19, 0.06);
   --av-ink: #0e1113;
   --av-muted: rgba(14, 17, 19, 0.54);
-  --av-accent: #1c525d;
-  --av-accent-soft: rgba(28, 82, 93, 0.10);
-  --av-positive: #2f7a45;
-  --av-positive-bg: rgba(47, 122, 69, 0.11);
-  --av-negative: #b5402a;
-  --av-negative-bg: rgba(181, 64, 42, 0.11);
-  --av-warning: #b86e00;
-  --av-warning-bg: rgba(184, 110, 0, 0.11);
+  --av-accent: #181b20;
+  --av-accent-soft: rgba(24, 27, 32, 0.08);
+  --av-positive: #16a34a;
+  --av-positive-bg: rgba(22, 163, 74, 0.10);
+  --av-negative: #dc2626;
+  --av-negative-bg: rgba(220, 38, 38, 0.10);
+  --av-warning: #d97706;
+  --av-warning-bg: rgba(217, 119, 6, 0.11);
   --av-radius: 14px;
 }
 
@@ -1169,8 +1169,8 @@ html,
   padding: 0;
   background-color: var(--av-bg);
   background-image:
-    radial-gradient(ellipse 70% 38% at 18% -6%, rgba(28, 82, 93, 0.055), transparent 62%),
-    radial-gradient(ellipse 75% 42% at 84% -6%, rgba(173, 180, 156, 0.11), transparent 64%);
+    radial-gradient(ellipse 75% 40% at 22% -8%, rgba(14, 17, 19, 0.025), transparent 62%),
+    radial-gradient(ellipse 72% 40% at 82% -6%, rgba(120, 113, 108, 0.045), transparent 64%);
   background-attachment: fixed;
   color: var(--av-ink);
   font-family: var(--av-font);
@@ -1181,8 +1181,8 @@ html,
 
 html[data-av-theme="dark"] .av-doc-body {
   background-image:
-    radial-gradient(ellipse 72% 40% at 20% -8%, rgba(125, 180, 255, 0.055), transparent 62%),
-    radial-gradient(ellipse 76% 42% at 82% -6%, rgba(173, 180, 156, 0.065), transparent 64%);
+    radial-gradient(ellipse 72% 40% at 20% -8%, rgba(96, 165, 250, 0.055), transparent 62%),
+    radial-gradient(ellipse 76% 42% at 82% -6%, rgba(255, 255, 255, 0.028), transparent 64%);
 }
 
 .av-doc-shell {
@@ -1326,12 +1326,14 @@ html[data-av-theme="dark"] .av-doc-icon-btn .av-icon-moon {
 }
 
 .av-doc-toc a {
-  color: var(--av-accent);
+  color: var(--av-muted);
   text-decoration: none;
+  transition: color 0.14s ease;
 }
 
 .av-doc-toc a:hover {
-  text-decoration: underline;
+  color: var(--av-ink);
+  text-decoration: none;
 }
 
 .av-doc-main h2 {
@@ -1358,7 +1360,7 @@ html[data-av-theme="dark"] .av-doc-icon-btn .av-icon-moon {
 
 .av-doc-p a,
 .av-doc-list a {
-  color: var(--av-accent);
+  color: var(--av-s1);
 }
 
 .av-doc-p code,
