@@ -16,11 +16,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     font: DEFAULT_SANS,
     mono: DEFAULT_MONO,
     bg: "#fbfaf4",
-    surface: "#fefdfa",
-    border: "#e6e4dc",
-    grid: "#efeee7",
+    surface: "#ffffff",
+    border: "rgba(14, 17, 19, 0.085)",
+    grid: "rgba(14, 17, 19, 0.06)",
     ink: "#0e1113",
-    muted: "#5f6368",
+    muted: "rgba(14, 17, 19, 0.54)",
     accent: "#1c525d",
     positive: "#2f7a45",
     positiveBg: "rgba(47, 122, 69, 0.11)",
@@ -29,7 +29,7 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     warning: "#b86e00",
     warningBg: "rgba(184, 110, 0, 0.11)",
     series: [...SERIES_LIGHT],
-    radius: 8,
+    radius: 14,
     footer: "",
   },
   neutral: {
@@ -38,11 +38,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     font: DEFAULT_SANS,
     mono: DEFAULT_MONO,
     bg: "#ffffff",
-    surface: "#f8fafc",
-    border: "#e2e8f0",
-    grid: "#eef2f6",
+    surface: "#ffffff",
+    border: "rgba(15, 23, 42, 0.09)",
+    grid: "rgba(15, 23, 42, 0.06)",
     ink: "#0f172a",
-    muted: "#64748b",
+    muted: "rgba(15, 23, 42, 0.56)",
     accent: "#1c525d",
     positive: "#15803d",
     positiveBg: "rgba(21, 128, 61, 0.10)",
@@ -51,7 +51,7 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     warning: "#a16207",
     warningBg: "rgba(161, 98, 7, 0.11)",
     series: ["#1c525d", "#475569", "#d97706", "#2563eb", "#dc2626", "#94a3b8"],
-    radius: 6,
+    radius: 12,
     footer: "",
   },
   dark: {
@@ -60,11 +60,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     font: DEFAULT_SANS,
     mono: DEFAULT_MONO,
     bg: "#101216",
-    surface: "#1b1e23",
-    border: "#2a2e35",
-    grid: "#23272e",
+    surface: "#171a20",
+    border: "rgba(255, 255, 255, 0.085)",
+    grid: "rgba(255, 255, 255, 0.06)",
     ink: "#f5f4ee",
-    muted: "#959b9e",
+    muted: "rgba(245, 244, 238, 0.54)",
     accent: "#adb49c",
     positive: "#7cc48d",
     positiveBg: "rgba(124, 196, 141, 0.14)",
@@ -73,7 +73,7 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     warning: "#f2a33a",
     warningBg: "rgba(242, 163, 58, 0.14)",
     series: [...SERIES_DARK],
-    radius: 8,
+    radius: 14,
     footer: "",
   },
 };
@@ -305,11 +305,19 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
 
 /** Emit inline CSS custom property declarations for a resolved theme. */
 export function themeToCssVars(theme: ResolvedTheme): string {
+  const well = theme.isDark
+    ? "#13161b"
+    : theme.preset === "neutral"
+      ? "#f8fafc"
+      : "#f2f1eb";
+  const fill = theme.isDark ? "rgba(255, 255, 255, 0.065)" : "rgba(14, 17, 19, 0.048)";
   const vars: Array<[string, string]> = [
     ["--av-font", theme.font],
     ["--av-mono", theme.mono],
     ["--av-bg", theme.bg],
     ["--av-surface", theme.surface],
+    ["--av-well", well],
+    ["--av-fill", fill],
     ["--av-border", theme.border],
     ["--av-grid", theme.grid],
     ["--av-ink", theme.ink],

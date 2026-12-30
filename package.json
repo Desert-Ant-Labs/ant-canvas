@@ -1,6 +1,6 @@
 {
   "name": "@desert-ant/ant-canvas",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Lightweight, zero-dependency data visualization, interactive table, and standalone HTML document engine for Desert Ant CLI and Swarm.",
   "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
@@ -16,8 +16,13 @@
     "./iife": "./dist/ant-canvas.iife.js",
     "./css": "./dist/ant-canvas.css"
   },
+  "bin": {
+    "ant-canvas-mcp": "./bin/ant-canvas-mcp.mjs"
+  },
   "files": [
     "dist",
+    "bin",
+    "SKILL.md",
     "README.md",
     "LICENSE.md"
   ],

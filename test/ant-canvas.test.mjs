@@ -127,8 +127,9 @@ test("every primitive renders clean, XSS-escaped markup", () => {
 
   // Swarm-style Copy & Save menus + aligned Markdown & TSV attributes on tables and charts
   const tblHtml = renderCanvas(`type: table\ntitle: Sales\n| Region | Rev |\n| --- | --- |\n| EU | €120 |`);
-  assert.ok(tblHtml.includes('data-av-menu-trigger="copy"'));
-  assert.ok(tblHtml.includes('data-av-menu-trigger="save"'));
+  assert.ok(tblHtml.includes('data-av-action="copy-table"'));
+  assert.ok(tblHtml.includes('data-av-menu-trigger="more"'));
+  assert.ok(tblHtml.includes('data-av-action="save-csv"'));
   assert.ok(tblHtml.includes('data-av-action="copy-png"'));
   assert.ok(tblHtml.includes('data-av-action="copy-table"'));
   assert.ok(tblHtml.includes("data-av-md="));
@@ -243,4 +244,37 @@ title: Mix
 test("dist/ant-canvas.bundle.js never contains a literal closing script tag", () => {
   const bundle = readFileSync(resolve(DIST, "ant-canvas.bundle.js"), "utf8");
   assert.ok(!/<\/script>/i.test(bundle), "bundle JS must never contain literal </script>");
+});
+
+test("ant-canvas-mcp stdio server exposes validate_canvas and render_report", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const reqs = [
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "validate_canvas", arguments: { source: "type: bar\n| A | B |\n| X | 10 |" } },
+    }),
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "render_report", arguments: { markdown: "# Test\n\n```canvas\ntype: bar\n| A | B |\n| X | 10 |\n```" } },
+    }),
+  ].join("\n") + "\n";
+
+  const out = execFileSync(process.execPath, [resolve(DIST, "..", "bin/ant-canvas-mcp.mjs")], {
+    input: reqs,
+    encoding: "utf8",
+  });
+  const lines = out.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 4);
+  assert.equal(lines[1].result.tools.length, 2);
+  assert.equal(JSON.parse(lines[2].result.content[0].text).valid, true);
+  const rendered = JSON.parse(lines[3].result.content[0].text);
+  assert.equal(rendered.ok, true);
+  assert.equal(rendered.canvas_blocks, 1);
+  assert.ok(rendered.html.startsWith("<!doctype html>"));
 });

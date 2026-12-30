@@ -59,10 +59,8 @@ export function buildSpecCSV(spec: VizSpec): string {
   return buildSpecExportData(spec).csv;
 }
 
-const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
-const ICON_SAVE = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
-const ICON_DATA = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
-const ICON_CHEV = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>`;
+const ICON_COPY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const ICON_MORE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>`;
 
 export function wrapCard(opts: {
   spec: VizSpec;
@@ -78,44 +76,55 @@ export function wrapCard(opts: {
   const slug = slugify(spec.title || spec.type);
   const canRenderImage = hasSvg || spec.type === "table" || spec.type === "kpi";
 
-  const copyItems: string[] = [];
+  // Primary one-click action: copy table for tables, copy 2x image for charts and KPIs.
+  const primaryAction = spec.type === "table" && exp.md ? "copy-table" : canRenderImage ? "copy-png" : exp.csv ? "csv" : "";
+  const primaryTitle =
+    primaryAction === "copy-table"
+      ? "Copy table (Markdown & Sheets)"
+      : primaryAction === "copy-png"
+        ? "Copy image (2x PNG)"
+        : "Copy CSV";
+
+  const copyGroup: string[] = [];
   if (canRenderImage) {
-    copyItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="copy-png">Copy Image</button>`);
+    copyGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="copy-png">Copy Image</button>`);
   }
   if (exp.md) {
-    copyItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="copy-table">Copy Table (Markdown &amp; Sheets)</button>`);
+    copyGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="copy-table">Copy Table</button>`);
   }
   if (exp.csv) {
-    copyItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="csv">Copy CSV</button>`);
+    copyGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="csv">Copy CSV</button>`);
   }
 
-  const saveItems: string[] = [];
+  const saveGroup: string[] = [];
   if (canRenderImage) {
-    saveItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="png">Save PNG (2x)</button>`);
+    saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="png">Save PNG (2x)</button>`);
   }
   if (hasSvg) {
-    saveItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="svg">Save SVG</button>`);
+    saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="svg">Save SVG</button>`);
   }
   if (exp.csv) {
-    saveItems.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="save-csv">Save CSV</button>`);
+    saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="save-csv">Save CSV</button>`);
   }
 
-  const toolbarHtml = showToolbar
+  const sourceGroup: string[] = [];
+  if (renderOptions?.includeSource !== false && spec.rawSource) {
+    sourceGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="source">View Source Data</button>`);
+  }
+
+  const groups = [copyGroup, saveGroup, sourceGroup].filter((g) => g.length > 0);
+  const menuHtml = groups.map((g) => g.join("")).join(`<div class="av-menu-sep" role="separator"></div>`);
+
+  const toolbarHtml = showToolbar && (primaryAction || menuHtml)
     ? `<div class="av-toolbar" role="toolbar" aria-label="Visual actions">` +
-        (copyItems.length
-          ? `<div class="av-menu-wrap">` +
-              `<button class="av-tool-btn" type="button" data-av-menu-trigger="copy" aria-haspopup="menu" aria-expanded="false">${ICON_COPY}<span>Copy</span>${ICON_CHEV}</button>` +
-              `<div class="av-menu" role="menu" data-av-menu="copy" hidden>${copyItems.join("")}</div>` +
-            `</div>`
+        (primaryAction
+          ? `<button class="av-icon-btn" type="button" data-av-action="${primaryAction}" title="${escAttr(primaryTitle)}" aria-label="${escAttr(primaryTitle)}">${ICON_COPY}</button>`
           : "") +
-        (saveItems.length
+        (menuHtml
           ? `<div class="av-menu-wrap">` +
-              `<button class="av-tool-btn" type="button" data-av-menu-trigger="save" aria-haspopup="menu" aria-expanded="false">${ICON_SAVE}<span>Save</span>${ICON_CHEV}</button>` +
-              `<div class="av-menu" role="menu" data-av-menu="save" hidden>${saveItems.join("")}</div>` +
+              `<button class="av-icon-btn" type="button" data-av-menu-trigger="more" aria-haspopup="menu" aria-expanded="false" title="More actions" aria-label="More actions">${ICON_MORE}</button>` +
+              `<div class="av-menu" role="menu" data-av-menu="more" hidden>${menuHtml}</div>` +
             `</div>`
-          : "") +
-        (renderOptions?.includeSource !== false && spec.rawSource
-          ? `<button class="av-tool-btn" type="button" data-av-action="source" aria-pressed="false" title="Toggle data source">${ICON_DATA}<span>Data</span></button>`
           : "") +
       `</div>`
     : "";

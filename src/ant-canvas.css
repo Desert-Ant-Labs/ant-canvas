@@ -4,50 +4,45 @@
  * ========================================================================== */
 
 .av-card {
-  --av-font: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  --av-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --av-bg: #faf8f4;
+  --av-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --av-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --av-bg: #fbfaf4;
   --av-surface: #ffffff;
-  --av-border: #e5e0d6;
-  --av-grid: #ece8df;
-  --av-ink: #171a19;
-  --av-muted: #646a67;
-  --av-accent: #1f5a5c;
-  --av-accent-soft: rgba(31, 90, 92, 0.10);
-  --av-ink-on-accent: #ffffff;
-  --av-positive: #1d6f42;
-  --av-positive-bg: rgba(29, 111, 66, 0.11);
-  --av-negative: #b83b32;
-  --av-negative-bg: rgba(184, 59, 50, 0.11);
-  --av-warning: #9a6312;
-  --av-warning-bg: rgba(154, 99, 18, 0.12);
-  --av-s1: #1f5a5c;
-  --av-s2: #5b7c74;
-  --av-s3: #c4843d;
-  --av-s4: #4a6fa5;
-  --av-s5: #c2594a;
-  --av-s6: #7f8682;
-  --av-s1-ink: #ffffff;
-  --av-s2-ink: #ffffff;
-  --av-s3-ink: #111413;
-  --av-s4-ink: #ffffff;
-  --av-s5-ink: #ffffff;
-  --av-s6-ink: #ffffff;
-  --av-radius: 8px;
+  --av-well: #f2f1eb;
+  --av-fill: rgba(14, 17, 19, 0.048);
+  --av-border: rgba(14, 17, 19, 0.085);
+  --av-grid: rgba(14, 17, 19, 0.06);
+  --av-ink: #0e1113;
+  --av-muted: rgba(14, 17, 19, 0.54);
+  --av-accent: #1c525d;
+  --av-accent-soft: rgba(28, 82, 93, 0.10);
+  --av-positive: #2f7a45;
+  --av-positive-bg: rgba(47, 122, 69, 0.11);
+  --av-negative: #b5402a;
+  --av-negative-bg: rgba(181, 64, 42, 0.11);
+  --av-warning: #b86e00;
+  --av-warning-bg: rgba(184, 110, 0, 0.11);
+  --av-radius: 14px;
 
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  margin: 16px 0;
-  padding: 18px 20px 16px;
+  margin: 18px 0;
+  padding: 20px 22px 18px;
   border-radius: var(--av-radius);
   border: 1px solid var(--av-border);
   background: var(--av-surface);
+  box-shadow: 0 1px 2px rgba(14, 17, 19, 0.03), 0 8px 24px -12px rgba(14, 17, 19, 0.07);
   color: var(--av-ink);
   font-family: var(--av-font);
   font-size: 13px;
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
   container-type: inline-size;
+}
+
+.av-card[data-av-theme="dark"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
 }
 
 .av-card *, .av-card *::before, .av-card *::after {
@@ -59,6 +54,7 @@
   padding: 0;
   border: none;
   background: transparent;
+  box-shadow: none;
 }
 
 .av-card.av-type-grid > .av-head {
@@ -99,9 +95,10 @@
 .av-toolbar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 2px;
   flex-shrink: 0;
-  opacity: 0.56;
+  margin: -3px -5px 0 0;
+  opacity: 0.44;
   transition: opacity 0.16s ease;
 }
 
@@ -114,17 +111,55 @@
   position: relative;
 }
 
+.av-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--av-muted);
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.av-icon-btn:hover,
+.av-icon-btn[aria-expanded="true"] {
+  color: var(--av-ink);
+  background: var(--av-fill);
+}
+
+.av-icon-btn.is-done {
+  color: var(--av-positive);
+}
+
 .av-menu {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 6px);
   right: 0;
   z-index: 40;
-  min-width: 196px;
-  padding: 4px;
-  border-radius: 8px;
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 12px;
   border: 1px solid var(--av-border);
-  background: var(--av-surface);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  background: rgba(255, 255, 255, 0.90);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  box-shadow: 0 12px 32px -6px rgba(14, 17, 19, 0.14), 0 2px 8px -2px rgba(14, 17, 19, 0.06);
+}
+
+.av-card[data-av-theme="dark"] .av-menu {
+  background: rgba(27, 30, 36, 0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 14px 36px -6px rgba(0, 0, 0, 0.56);
+}
+
+.av-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--av-border);
 }
 
 .av-menu-item {
@@ -132,74 +167,36 @@
   width: 100%;
   padding: 7px 10px;
   border: none;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
   color: var(--av-ink);
   font-family: var(--av-font);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 450;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .av-menu-item:hover {
-  background: var(--av-accent-soft);
-  color: var(--av-accent);
-}
-
-.av-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--av-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--av-muted);
-  font-family: var(--av-font);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-}
-
-.av-tool-btn:hover,
-.av-tool-btn[aria-pressed="true"] {
+  background: var(--av-fill);
   color: var(--av-ink);
-  background: var(--av-accent-soft);
-  border-color: var(--av-accent);
-}
-
-.av-tool-btn.is-done {
-  color: var(--av-positive);
-  border-color: var(--av-positive);
 }
 
 @media (hover: none) {
   .av-toolbar {
-    opacity: 0.92;
+    opacity: 0.78;
   }
-  .av-tool-btn {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12px;
+  .av-icon-btn {
+    width: 32px;
+    height: 32px;
   }
 }
 
 @container (max-width: 520px) {
-  .av-head {
-    flex-direction: column;
-    gap: 10px;
-  }
   .av-toolbar {
-    opacity: 0.92;
-    flex-wrap: wrap;
-  }
-  .av-menu {
-    left: 0;
-    right: auto;
+    opacity: 0.78;
   }
 }
 
@@ -456,10 +453,10 @@
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  padding: 14px 15px 13px;
-  border-radius: calc(var(--av-radius) - 2px);
+  padding: 14px 16px 13px;
+  border-radius: max(6px, calc(var(--av-radius) - 4px));
   border: 1px solid var(--av-border);
-  background: var(--av-bg);
+  background: var(--av-well);
 }
 
 .av-kpi-label {
@@ -481,11 +478,11 @@
 }
 
 .av-kpi-val {
-  font-family: var(--av-mono);
-  font-size: clamp(21px, 4.5cqi, 25px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  font-family: var(--av-font);
+  font-size: clamp(22px, 4.6cqi, 27px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
   color: var(--av-ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -650,14 +647,14 @@
 .av-table-search {
   width: 240px;
   max-width: 100%;
-  height: 30px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 11px;
   border: 1px solid var(--av-border);
-  border-radius: 6px;
-  background: var(--av-bg);
+  border-radius: 8px;
+  background: var(--av-well);
   color: var(--av-ink);
   font-family: var(--av-font);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .av-table-search:focus {
@@ -678,7 +675,7 @@
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   border: 1px solid var(--av-border);
-  border-radius: calc(var(--av-radius) - 2px);
+  border-radius: max(6px, calc(var(--av-radius) - 4px));
 }
 
 @container (max-width: 520px) {
@@ -710,7 +707,7 @@
   top: 0;
   z-index: 2;
   padding: 9px 12px;
-  background: var(--av-bg);
+  background: var(--av-well);
   border-bottom: 1px solid var(--av-border);
   color: var(--av-muted);
   font-size: 11.5px;
@@ -977,12 +974,22 @@ html,
 .av-doc-body {
   margin: 0;
   padding: 0;
-  background: var(--av-bg);
+  background-color: var(--av-bg);
+  background-image:
+    radial-gradient(ellipse 70% 38% at 18% -6%, rgba(28, 82, 93, 0.055), transparent 62%),
+    radial-gradient(ellipse 75% 42% at 84% -6%, rgba(173, 180, 156, 0.11), transparent 64%);
+  background-attachment: fixed;
   color: var(--av-ink);
   font-family: var(--av-font);
   font-size: 15px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+}
+
+html[data-av-theme="dark"] .av-doc-body {
+  background-image:
+    radial-gradient(ellipse 72% 40% at 20% -8%, rgba(125, 180, 255, 0.055), transparent 62%),
+    radial-gradient(ellipse 76% 42% at 82% -6%, rgba(173, 180, 156, 0.065), transparent 64%);
 }
 
 .av-doc-shell {
@@ -1057,21 +1064,23 @@ html,
 }
 
 .av-doc-btn {
-  height: 30px;
-  padding: 0 11px;
+  height: 31px;
+  padding: 0 13px;
   border: 1px solid var(--av-border);
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--av-surface);
   color: var(--av-ink);
   font-family: var(--av-font);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .av-doc-btn:hover {
+  background: var(--av-fill);
   border-color: var(--av-accent);
-  color: var(--av-accent);
+  color: var(--av-ink);
 }
 
 .av-doc-toc {

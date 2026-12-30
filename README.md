@@ -48,12 +48,12 @@ target: 300
 
 ## Copy and Save actions
 
-Every rendered chart, KPI strip, and table exposes compact **Copy**, **Save**, and **Data** controls modeled after Swarm:
+Every rendered chart, KPI strip, and table has two quiet top-right controls matching Swarm: a one-click **Copy** button and an overflow **`...`** menu.
 
-- **Copy Image:** renders a 2x PNG (works on charts, KPI tiles, and tables) straight to the clipboard.
-- **Copy Table (Markdown & Sheets):** writes an aligned monospaced Markdown table plus rich HTML/TSV cells that paste cleanly into Excel, Google Sheets, and Apple Numbers.
-- **Copy CSV / Save CSV:** RFC 4180 CSV export.
-- **Save PNG (2x) / Save SVG:** crisp raster or self-contained vector downloads with theme variables resolved inline.
+- **One-click Copy:** copies a 2x PNG on charts and KPI strips, or an aligned Markdown + HTML/TSV table on tables.
+- **Copy Image / Copy Table / Copy CSV:** renders 2x PNGs for charts, KPIs, and tables, or copies aligned Markdown, Excel/Sheets/Numbers tables, and RFC 4180 CSV.
+- **Save PNG (2x) / Save SVG / Save CSV:** crisp raster, vector, or CSV downloads with theme variables resolved inline.
+- **View Source Data:** toggles the raw declarative block underneath the card.
 - **Native WebKit bridge:** when hosted inside Swarm's `WKWebView` (`window.webkit.messageHandlers.antCanvas`), Copy and Save delegate directly to native macOS and iOS pasteboard and share sheets.
 
 ## Theme overrides
@@ -118,6 +118,16 @@ let standaloneHTML = try AntCanvasKit.compileDocument(
 )
 let webViewHTML = AntCanvasKit.embedHTML(block: blockSource, theme: theme)
 ```
+
+### Agent skill and MCP server
+
+`SKILL.md` teaches coding and chat agents (Swarm, Claude Code, Codex, Desert Ant CLI) when and how to emit inline ` ```canvas ` blocks. For agents that need validation and standalone `.html` compilation over MCP, run the zero-dependency stdio server:
+
+```bash
+node bin/ant-canvas-mcp.mjs
+```
+
+It exposes two tools: `validate_canvas` and `render_report`.
 
 ## Security model
 

@@ -434,15 +434,29 @@ function tsvToHtmlTable(tsv: string): string {
   return `<table>${head}${body}</table>`;
 }
 
+const ICON_CHECK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+
 function flashTrigger(btn: HTMLButtonElement | null, label: string): void {
   if (!btn) return;
   const span = btn.querySelector("span");
-  if (!span) return;
-  const prev = span.textContent;
-  span.textContent = label;
+  if (span) {
+    const prev = span.textContent;
+    span.textContent = label;
+    btn.classList.add("is-done");
+    setTimeout(() => {
+      span.textContent = prev;
+      btn.classList.remove("is-done");
+    }, 1400);
+    return;
+  }
+  if (!btn.dataset.avOrigHtml) btn.dataset.avOrigHtml = btn.innerHTML;
+  const prevTitle = btn.title;
+  btn.innerHTML = ICON_CHECK;
+  btn.title = label;
   btn.classList.add("is-done");
   setTimeout(() => {
-    span.textContent = prev;
+    if (btn.dataset.avOrigHtml) btn.innerHTML = btn.dataset.avOrigHtml;
+    btn.title = prevTitle;
     btn.classList.remove("is-done");
   }, 1400);
 }
