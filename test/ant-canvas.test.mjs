@@ -96,7 +96,7 @@ test("theme cascade overrides preset, fonts, accent, and guarantees WCAG contras
 
   // CSS injection attempts are rejected cleanly
   const safe = resolveTheme([{ accent: "red; background:url(javascript:alert(1))", font: "Inter; } body{}" }]);
-  assert.equal(safe.accent, "#1f5a5c");
+  assert.equal(safe.accent, "#1c525d");
   assert.ok(!safe.font.includes(";"));
 
   // Single-accent derivation returns 6 distinct colors
@@ -124,6 +124,15 @@ test("every primitive renders clean, XSS-escaped markup", () => {
     assert.ok(html.includes("av-card"), `Expected av-card for:\n${b}`);
     assert.ok(!html.includes("desertant.com"), "User documents must not carry desertant.com watermark by default");
   }
+
+  // Swarm-style Copy & Save menus + aligned Markdown & TSV attributes on tables and charts
+  const tblHtml = renderCanvas(`type: table\ntitle: Sales\n| Region | Rev |\n| --- | --- |\n| EU | €120 |`);
+  assert.ok(tblHtml.includes('data-av-menu-trigger="copy"'));
+  assert.ok(tblHtml.includes('data-av-menu-trigger="save"'));
+  assert.ok(tblHtml.includes('data-av-action="copy-png"'));
+  assert.ok(tblHtml.includes('data-av-action="copy-table"'));
+  assert.ok(tblHtml.includes("data-av-md="));
+  assert.ok(tblHtml.includes("data-av-tsv="));
 
   // XSS escaping test
   const xssHtml = renderCanvas(`

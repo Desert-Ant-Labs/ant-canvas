@@ -1,17 +1,19 @@
 /**
- * Client-side hydration runtime for AntViz cards:
+ * Client-side hydration runtime for AntCanvas cards:
  * - Viewport-clamped hover tooltips
  * - Clickable legend series isolate/toggle
  * - Interactive table sorting (numeric/date/text) + instant search filtering
- * - Standalone SVG download (resolving CSS custom properties inline)
- * - 2x retina PNG export via offscreen Canvas
- * - Copy CSV + View Data source drawer
- * - Flicker-free streaming skeleton for unclosed ```viz fences
+ * - Swarm-style Copy & Save menus:
+ *     Copy Image (2x PNG to clipboard for BOTH charts AND tables!)
+ *     Copy Table (aligned monospaced Markdown + HTML table for Excel/Sheets/Numbers!)
+ *     Copy CSV / Save CSV / Save PNG (2x) / Save SVG / View Source Data
+ * - Flicker-free streaming skeleton for unclosed ```canvas fences
  */
 
 import { esc } from "./format.js";
 
 let sharedTooltip: HTMLDivElement | null = null;
+let globalMenuListenerBound = false;
 
 function ensureTooltip(): HTMLDivElement | null {
   if (typeof document === "undefined") return null;
@@ -48,7 +50,31 @@ function hideTooltip(): void {
   if (sharedTooltip) sharedTooltip.hidden = true;
 }
 
-/** Serialize an SVG inside an AntViz card with all computed CSS custom properties resolved inline. */
+function closeAllMenus(except?: HTMLElement | null): void {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll<HTMLElement>("[data-av-menu]").forEach((m) => {
+    if (m !== except) m.hidden = true;
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-av-menu-trigger]").forEach((b) => {
+    const menu = b.parentElement?.querySelector<HTMLElement>("[data-av-menu]");
+    b.setAttribute("aria-expanded", String(Boolean(menu && !menu.hidden)));
+  });
+}
+
+function bindGlobalMenuClose(): void {
+  if (globalMenuListenerBound || typeof document === "undefined") return;
+  globalMenuListenerBound = true;
+  document.addEventListener("click", (ev) => {
+    if (!(ev.target as Element | null)?.closest(".av-menu-wrap")) {
+      closeAllMenus();
+    }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeAllMenus();
+  });
+}
+
+/** Serialize an SVG inside an AntCanvas card with all computed CSS custom properties resolved inline. */
 function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: number; height: number } | null {
   const svg = card.querySelector<SVGSVGElement>("svg.av-svg");
   if (!svg) return null;
@@ -63,9 +89,8 @@ function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: nu
   clone.setAttribute("width", String(width));
   clone.setAttribute("height", String(height));
 
-  // Resolve CSS vars inside inline style/fill/stroke attributes
   const resolveVar = (val: string) =>
-    val.replace(/var\((--av-[a-z0-9-]+)\)/gi, (_, name: string) => cs.getPropertyValue(name).trim() || "#1f5a5c");
+    val.replace(/var\((--av-[a-z0-9-]+)\)/gi, (_, name: string) => cs.getPropertyValue(name).trim() || "#1c525d");
 
   clone.querySelectorAll<SVGElement>("*").forEach((node) => {
     for (const attr of ["fill", "stroke", "stop-color", "style"]) {
@@ -76,12 +101,12 @@ function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: nu
     }
   });
 
-  const bg = cs.getPropertyValue("--av-surface").trim() || cs.getPropertyValue("--av-bg").trim() || "#ffffff";
-  const ink = cs.getPropertyValue("--av-ink").trim() || "#171a19";
-  const muted = cs.getPropertyValue("--av-muted").trim() || "#646a67";
-  const grid = cs.getPropertyValue("--av-grid").trim() || "#ece8df";
-  const border = cs.getPropertyValue("--av-border").trim() || "#e5e0d6";
-  const accent = cs.getPropertyValue("--av-accent").trim() || "#1f5a5c";
+  const bg = cs.getPropertyValue("--av-surface").trim() || cs.getPropertyValue("--av-bg").trim() || "#fefdfa";
+  const ink = cs.getPropertyValue("--av-ink").trim() || "#0e1113";
+  const muted = cs.getPropertyValue("--av-muted").trim() || "#5f6368";
+  const grid = cs.getPropertyValue("--av-grid").trim() || "#efeee7";
+  const border = cs.getPropertyValue("--av-border").trim() || "#e6e4dc";
+  const accent = cs.getPropertyValue("--av-accent").trim() || "#1c525d";
   const font = cs.getPropertyValue("--av-font").trim() || "sans-serif";
   const mono = cs.getPropertyValue("--av-mono").trim() || "monospace";
 
@@ -102,7 +127,7 @@ function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: nu
     .av-row-sep { stroke: ${grid}; stroke-width: 0.75; }
     .av-plot-frame { stroke: ${border}; stroke-width: 1; }
     .av-target-line { stroke: ${accent}; stroke-width: 1.2; stroke-dasharray: 4 3; opacity: 0.85; }
-    .av-target-label { fill: ${accent}; font-size: 10.5px; font-weight: 600; }
+    .av-target-label { fill: ${accent}; font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: ${bg}; stroke-width: 4px; stroke-linejoin: round; }
     .av-frontier { stroke: ${accent}; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.7; }
     .av-leader { stroke: ${muted}; stroke-width: 0.9; opacity: 0.65; }
     .av-donut-total { font-size: 20px; font-weight: 700; fill: ${ink}; }
@@ -122,6 +147,260 @@ function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: nu
   return { svgText: `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`, width, height };
 }
 
+/**
+ * Render an HTML table (or KPI card) cleanly onto a 2x Canvas matching Swarm's TableImage:
+ * crisp header fill, hairline row rules, right-aligned monospace numerals, and card title.
+ */
+function renderTableOrKpiToPngBlob(card: HTMLElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const cs = getComputedStyle(card);
+    const bg = cs.getPropertyValue("--av-bg").trim() || "#fbfaf4";
+    const surface = cs.getPropertyValue("--av-surface").trim() || "#fefdfa";
+    const ink = cs.getPropertyValue("--av-ink").trim() || "#0e1113";
+    const muted = cs.getPropertyValue("--av-muted").trim() || "#5f6368";
+    const border = cs.getPropertyValue("--av-border").trim() || "#e6e4dc";
+    const accent = cs.getPropertyValue("--av-accent").trim() || "#1c525d";
+    const font = cs.getPropertyValue("--av-font").trim() || "sans-serif";
+    const mono = cs.getPropertyValue("--av-mono").trim() || "monospace";
+
+    const title = card.querySelector<HTMLElement>(".av-title")?.textContent?.trim() || "";
+    const sub = card.querySelector<HTMLElement>(".av-sub")?.textContent?.trim() || "";
+    const table = card.querySelector<HTMLTableElement>("[data-av-table]");
+
+    const scale = 2;
+    const pad = 26;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return resolve(null);
+
+    if (table) {
+      const ths = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead th"));
+      const visibleTrs = Array.from(table.querySelectorAll<HTMLTableRowElement>("tbody tr[data-av-row]"))
+        .filter((tr) => !tr.hidden)
+        .slice(0, 60);
+      const headers = ths.map((th) => (th.querySelector("span")?.textContent || th.textContent || "").trim());
+      const isNum = ths.map((th) => th.classList.contains("is-num"));
+      const rows = visibleTrs.map((tr) =>
+        Array.from(tr.cells).map((td) => ({
+          text: (td.textContent || "").replace(/\s+/g, " ").trim(),
+          best: td.classList.contains("is-best"),
+        }))
+      );
+
+      ctx.font = `600 12px ${font}`;
+      const colWidths = headers.map((h, c) => {
+        let w = ctx.measureText(h).width + 24;
+        ctx.font = isNum[c] ? `500 12.5px ${mono}` : `400 12.5px ${font}`;
+        for (const r of rows) {
+          w = Math.max(w, Math.min(260, ctx.measureText(r[c]?.text || "").width + 24));
+        }
+        return Math.ceil(w);
+      });
+
+      const tableW = Math.max(360, colWidths.reduce((a, b) => a + b, 0));
+      const rowH = 34;
+      const headRowH = 36;
+      const titleH = (title ? 24 : 0) + (sub ? 18 : 0) + (title || sub ? 14 : 0);
+      const totalW = tableW + pad * 2;
+      const totalH = titleH + headRowH + rows.length * rowH + pad * 2;
+
+      canvas.width = totalW * scale;
+      canvas.height = totalH * scale;
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = surface;
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      let y = pad;
+      if (title) {
+        ctx.fillStyle = ink;
+        ctx.font = `600 16px ${font}`;
+        ctx.fillText(title, pad, y + 15);
+        y += 24;
+      }
+      if (sub) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 12px ${font}`;
+        ctx.fillText(sub, pad, y + 12);
+        y += 18;
+      }
+      if (title || sub) y += 14;
+
+      // Header row fill (Swarm style)
+      ctx.fillStyle = bg;
+      ctx.fillRect(pad, y, tableW, headRowH);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, y + headRowH);
+      ctx.lineTo(pad + tableW, y + headRowH);
+      ctx.stroke();
+
+      let x = pad;
+      headers.forEach((h, c) => {
+        ctx.fillStyle = muted;
+        ctx.font = `600 11.5px ${font}`;
+        ctx.textAlign = isNum[c] ? "right" : "left";
+        ctx.fillText(h, isNum[c] ? x + colWidths[c] - 12 : x + 12, y + 22);
+        x += colWidths[c];
+      });
+      y += headRowH;
+
+      rows.forEach((r, rIdx) => {
+        let rx = pad;
+        r.forEach((cell, c) => {
+          ctx.fillStyle = cell.best ? accent : ink;
+          ctx.font = `${cell.best ? "700" : "400"} 12.5px ${isNum[c] ? mono : font}`;
+          ctx.textAlign = isNum[c] ? "right" : "left";
+          const tx = isNum[c] ? rx + colWidths[c] - 12 : rx + 12;
+          ctx.fillText(cell.text.slice(0, 42), tx, y + 21);
+          rx += colWidths[c];
+        });
+        if (rIdx < rows.length - 1) {
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(pad, y + rowH);
+          ctx.lineTo(pad + tableW, y + rowH);
+          ctx.stroke();
+        }
+        y += rowH;
+      });
+      ctx.textAlign = "left";
+      return canvas.toBlob((b) => resolve(b), "image/png");
+    }
+
+    // KPI tiles snapshot
+    const tiles = Array.from(card.querySelectorAll<HTMLElement>(".av-kpi-tile"));
+    if (!tiles.length) return resolve(null);
+    const tileW = 190;
+    const tileH = 92;
+    const gap = 12;
+    const cols = Math.min(4, tiles.length);
+    const gridRows = Math.ceil(tiles.length / cols);
+    const titleH = (title ? 24 : 0) + (sub ? 18 : 0) + (title || sub ? 14 : 0);
+    const totalW = cols * tileW + (cols - 1) * gap + pad * 2;
+    const totalH = titleH + gridRows * tileH + (gridRows - 1) * gap + pad * 2;
+    canvas.width = totalW * scale;
+    canvas.height = totalH * scale;
+    ctx.scale(scale, scale);
+    ctx.fillStyle = surface;
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    let y = pad;
+    if (title) {
+      ctx.fillStyle = ink;
+      ctx.font = `600 16px ${font}`;
+      ctx.fillText(title, pad, y + 15);
+      y += 24;
+    }
+    if (sub) {
+      ctx.fillStyle = muted;
+      ctx.font = `400 12px ${font}`;
+      ctx.fillText(sub, pad, y + 12);
+      y += 18;
+    }
+    if (title || sub) y += 14;
+
+    tiles.forEach((tile, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const tx = pad + col * (tileW + gap);
+      const ty = y + row * (tileH + gap);
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tileW, tileH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      const lbl = tile.querySelector(".av-kpi-label")?.textContent?.trim() || "";
+      const val = tile.querySelector(".av-kpi-val")?.textContent?.trim() || "";
+      const delta = tile.querySelector(".av-kpi-delta")?.textContent?.trim() || "";
+      const ksub = tile.querySelector(".av-kpi-sub")?.textContent?.trim() || "";
+
+      ctx.fillStyle = muted;
+      ctx.font = `500 11.5px ${font}`;
+      ctx.fillText(lbl, tx + 14, ty + 24);
+      if (delta) {
+        ctx.fillStyle = accent;
+        ctx.font = `600 11px ${mono}`;
+        ctx.textAlign = "right";
+        ctx.fillText(delta, tx + tileW - 14, ty + 24);
+        ctx.textAlign = "left";
+      }
+      ctx.fillStyle = ink;
+      ctx.font = `700 22px ${mono}`;
+      ctx.fillText(val, tx + 14, ty + 56);
+      if (ksub) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 11px ${font}`;
+        ctx.fillText(ksub, tx + 14, ty + 76);
+      }
+    });
+    canvas.toBlob((b) => resolve(b), "image/png");
+  });
+}
+
+function renderCardToPngBlob(card: HTMLElement): Promise<Blob | null> {
+  const ser = serializeStandaloneSvg(card);
+  if (!ser) return renderTableOrKpiToPngBlob(card);
+
+  return new Promise((resolve) => {
+    const scale = 2;
+    const pad = 28;
+    const titleEl = card.querySelector<HTMLElement>(".av-title");
+    const subEl = card.querySelector<HTMLElement>(".av-sub");
+    const cs = getComputedStyle(card);
+    const bg = cs.getPropertyValue("--av-surface").trim() || cs.getPropertyValue("--av-bg").trim() || "#fefdfa";
+    const ink = cs.getPropertyValue("--av-ink").trim() || "#0e1113";
+    const muted = cs.getPropertyValue("--av-muted").trim() || "#5f6368";
+    const font = cs.getPropertyValue("--av-font").trim() || "sans-serif";
+
+    const titleText = titleEl?.textContent?.trim() || "";
+    const subText = subEl?.textContent?.trim() || "";
+    const headH = (titleText ? 26 : 0) + (subText ? 20 : 0) + (titleText || subText ? 12 : 0);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = (ser.width + pad * 2) * scale;
+    canvas.height = (ser.height + headH + pad * 2) * scale;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return resolve(null);
+
+    const img = new Image();
+    const svgBlob = new Blob([ser.svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      ctx.scale(scale, scale);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width / scale, canvas.height / scale);
+      let y = pad;
+      if (titleText) {
+        ctx.fillStyle = ink;
+        ctx.font = `600 17px ${font}`;
+        ctx.fillText(titleText, pad, y + 16);
+        y += 26;
+      }
+      if (subText) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 12.5px ${font}`;
+        ctx.fillText(subText, pad, y + 13);
+        y += 20;
+      }
+      if (titleText || subText) y += 10;
+      ctx.drawImage(img, pad, y, ser.width, ser.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((pngBlob) => resolve(pngBlob), "image/png");
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -133,61 +412,17 @@ function triggerDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadPng(card: HTMLElement, slug: string): void {
-  const ser = serializeStandaloneSvg(card);
-  if (!ser) return;
-  const scale = 2;
-  const pad = 28;
-  const titleEl = card.querySelector<HTMLElement>(".av-title");
-  const subEl = card.querySelector<HTMLElement>(".av-sub");
-  const cs = getComputedStyle(card);
-  const bg = cs.getPropertyValue("--av-surface").trim() || cs.getPropertyValue("--av-bg").trim() || "#ffffff";
-  const ink = cs.getPropertyValue("--av-ink").trim() || "#171a19";
-  const muted = cs.getPropertyValue("--av-muted").trim() || "#646a67";
-  const font = cs.getPropertyValue("--av-font").trim() || "sans-serif";
-
-  const titleText = titleEl?.textContent?.trim() || "";
-  const subText = subEl?.textContent?.trim() || "";
-  const headH = (titleText ? 26 : 0) + (subText ? 20 : 0) + (titleText || subText ? 12 : 0);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = (ser.width + pad * 2) * scale;
-  canvas.height = (ser.height + headH + pad * 2) * scale;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const img = new Image();
-  const svgBlob = new Blob([ser.svgText], { type: "image/svg+xml;charset=utf-8" });
-  const url = URL.createObjectURL(svgBlob);
-  img.onload = () => {
-    ctx.scale(scale, scale);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, canvas.width / scale, canvas.height / scale);
-    let y = pad;
-    if (titleText) {
-      ctx.fillStyle = ink;
-      ctx.font = `600 17px ${font}`;
-      ctx.fillText(titleText, pad, y + 16);
-      y += 26;
-    }
-    if (subText) {
-      ctx.fillStyle = muted;
-      ctx.font = `400 12.5px ${font}`;
-      ctx.fillText(subText, pad, y + 13);
-      y += 20;
-    }
-    if (titleText || subText) y += 10;
-    ctx.drawImage(img, pad, y, ser.width, ser.height);
-    URL.revokeObjectURL(url);
-    canvas.toBlob((pngBlob) => {
-      if (pngBlob) triggerDownload(pngBlob, `${slug}.png`);
-    }, "image/png");
-  };
-  img.onerror = () => URL.revokeObjectURL(url);
-  img.src = url;
+/** Build a clean HTML table string from TSV for pasting directly into Excel / Sheets / Numbers. */
+function tsvToHtmlTable(tsv: string): string {
+  const rows = tsv.split("\n").map((line) => line.split("\t"));
+  if (!rows.length) return "";
+  const head = `<thead><tr>${rows[0].map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>`;
+  const body = `<tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  return `<table>${head}${body}</table>`;
 }
 
-function flashButton(btn: HTMLButtonElement, label: string): void {
+function flashTrigger(btn: HTMLButtonElement | null, label: string): void {
+  if (!btn) return;
   const span = btn.querySelector("span");
   if (!span) return;
   const prev = span.textContent;
@@ -199,10 +434,11 @@ function flashButton(btn: HTMLButtonElement, label: string): void {
   }, 1400);
 }
 
-/** Hydrate a single rendered AntViz card element with all interactive behaviors. */
+/** Hydrate a single rendered AntCanvas card element with all interactive behaviors. */
 export function hydrateCard(card: HTMLElement): void {
   if (card.dataset.avHydrated === "1") return;
   card.dataset.avHydrated = "1";
+  bindGlobalMenuClose();
 
   // 1. Hover tooltips on SVG marks
   card.addEventListener("pointermove", (ev) => {
@@ -234,30 +470,87 @@ export function hydrateCard(card: HTMLElement): void {
     });
   });
 
-  // 3. Toolbar actions (SVG, PNG, CSV, View Data)
+  // 3. Swarm-style Copy & Save dropdown menu triggers
+  card.querySelectorAll<HTMLButtonElement>("[data-av-menu-trigger]").forEach((trigger) => {
+    trigger.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const menu = trigger.parentElement?.querySelector<HTMLElement>("[data-av-menu]");
+      if (!menu) return;
+      const willOpen = menu.hidden;
+      closeAllMenus(willOpen ? menu : null);
+      menu.hidden = !willOpen;
+      trigger.setAttribute("aria-expanded", String(willOpen));
+    });
+  });
+
+  // 4. Toolbar & menu actions
   card.querySelectorAll<HTMLButtonElement>("[data-av-action]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const action = btn.dataset.avAction;
-      const slug = card.dataset.avSlug || "chart";
+      const slug = card.dataset.avSlug || "canvas";
+      const parentTrigger = btn.closest(".av-menu-wrap")?.querySelector<HTMLButtonElement>("[data-av-menu-trigger]") || null;
+      closeAllMenus();
+
       if (action === "svg") {
         const ser = serializeStandaloneSvg(card);
         if (ser) {
           triggerDownload(new Blob([ser.svgText], { type: "image/svg+xml;charset=utf-8" }), `${slug}.svg`);
-          flashButton(btn, "Saved");
+          flashTrigger(parentTrigger || btn, "Saved");
         }
       } else if (action === "png") {
-        downloadPng(card, slug);
-        flashButton(btn, "Saved");
+        const blob = await renderCardToPngBlob(card);
+        if (blob) {
+          triggerDownload(blob, `${slug}.png`);
+          flashTrigger(parentTrigger || btn, "Saved");
+        }
+      } else if (action === "copy-png") {
+        const blob = await renderCardToPngBlob(card);
+        if (!blob) return;
+        try {
+          if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+            flashTrigger(parentTrigger || btn, "Copied");
+            return;
+          }
+        } catch {}
+        triggerDownload(blob, `${slug}.png`);
+        flashTrigger(parentTrigger || btn, "Saved");
+      } else if (action === "copy-table") {
+        const md = card.dataset.avMd || "";
+        const tsv = card.dataset.avTsv || "";
+        if (!md && !tsv) return;
+        try {
+          if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write && tsv) {
+            const htmlTbl = tsvToHtmlTable(tsv);
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "text/plain": new Blob([md || tsv], { type: "text/plain" }),
+                "text/html": new Blob([htmlTbl], { type: "text/html" }),
+              }),
+            ]);
+          } else {
+            await navigator.clipboard.writeText(md || tsv);
+          }
+          flashTrigger(parentTrigger || btn, "Copied");
+        } catch {
+          triggerDownload(new Blob([md || tsv], { type: "text/markdown;charset=utf-8" }), `${slug}.md`);
+          flashTrigger(parentTrigger || btn, "Saved");
+        }
       } else if (action === "csv") {
         const csv = card.dataset.avCsv || "";
         if (!csv) return;
         try {
           await navigator.clipboard.writeText(csv);
-          flashButton(btn, "Copied");
+          flashTrigger(parentTrigger || btn, "Copied");
         } catch {
           triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${slug}.csv`);
-          flashButton(btn, "Saved");
+          flashTrigger(parentTrigger || btn, "Saved");
         }
+      } else if (action === "save-csv") {
+        const csv = card.dataset.avCsv || "";
+        if (!csv) return;
+        triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${slug}.csv`);
+        flashTrigger(parentTrigger || btn, "Saved");
       } else if (action === "source") {
         const drawer = card.querySelector<HTMLElement>(".av-source");
         if (!drawer) return;
@@ -267,7 +560,7 @@ export function hydrateCard(card: HTMLElement): void {
     });
   });
 
-  // 4. Interactive table sorting + instant filtering
+  // 5. Interactive table sorting + instant filtering
   const table = card.querySelector<HTMLTableElement>("[data-av-table]");
   if (table) {
     const tbody = table.tBodies[0];
@@ -305,7 +598,7 @@ export function hydrateCard(card: HTMLElement): void {
           sortDir = sortDir === 1 ? -1 : 1;
         } else {
           sortCol = colIdx;
-          sortDir = sortType === "num" ? -1 : 1; // Numbers sort high-to-low first
+          sortDir = sortType === "num" ? -1 : 1;
         }
         table.querySelectorAll<HTMLTableCellElement>("th[data-av-sort-col]").forEach((other) => {
           const isCur = Number(other.dataset.avSortCol) === sortCol;
@@ -337,14 +630,14 @@ export function hydrateCard(card: HTMLElement): void {
   }
 }
 
-/** Hydrate every unhydrated AntViz card inside a container (or the whole document). */
+/** Hydrate every unhydrated AntCanvas card inside a container (or the whole document). */
 export function hydrateAll(root: ParentNode = document): void {
   if (typeof document === "undefined") return;
   root.querySelectorAll<HTMLElement>("[data-av-root]").forEach(hydrateCard);
 }
 
 /**
- * Flicker-free streaming placeholder while an LLM is mid-generation on an unclosed ```viz block.
+ * Flicker-free streaming placeholder while an LLM is mid-generation on an unclosed ```canvas block.
  */
 export function renderStreamingSkeleton(partialSource: string): string {
   const titleMatch = partialSource.match(/^title:\s*(.+)$/m);

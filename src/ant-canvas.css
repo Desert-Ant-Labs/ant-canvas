@@ -97,15 +97,53 @@
 .av-toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
-  opacity: 0.48;
+  opacity: 0.56;
   transition: opacity 0.16s ease;
 }
 
 .av-card:hover .av-toolbar,
 .av-card:focus-within .av-toolbar {
   opacity: 1;
+}
+
+.av-menu-wrap {
+  position: relative;
+}
+
+.av-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 40;
+  min-width: 196px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--av-border);
+  background: var(--av-surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+.av-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--av-ink);
+  font-family: var(--av-font);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.av-menu-item:hover {
+  background: var(--av-accent-soft);
+  color: var(--av-accent);
 }
 
 .av-tool-btn {

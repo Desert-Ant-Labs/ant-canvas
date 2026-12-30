@@ -302,3 +302,30 @@ export function toCSV(headers: string[], rows: string[][]): string {
   };
   return [headers.map(cell).join(","), ...rows.map((r) => r.map(cell).join(","))].join("\n");
 }
+
+/** Tab-separated rows for pasting cleanly into Excel, Google Sheets, and Apple Numbers. */
+export function toTSV(headers: string[], rows: string[][]): string {
+  const clean = (v: string) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+  return [headers.map(clean).join("\t"), ...rows.map((r) => r.map(clean).join("\t"))].join("\n");
+}
+
+/**
+ * Aligned monospaced Markdown table matching Swarm's CopiedTable format:
+ * right-aligns numeric columns and escapes literal pipes.
+ */
+export function toAlignedMarkdown(headers: string[], rows: string[][], numericCols: boolean[] = []): string {
+  const escPipe = (v: string) => String(v ?? "").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+  const all = [headers.map(escPipe), ...rows.map((r) => headers.map((_, i) => escPipe(r[i] ?? "")))];
+  const widths = headers.map((_, c) => Math.max(3, ...all.map((r) => r[c].length)));
+  const pad = (s: string, w: number, right: boolean) =>
+    right ? " ".repeat(Math.max(0, w - s.length)) + s : s + " ".repeat(Math.max(0, w - s.length));
+  const formatRow = (r: string[]) =>
+    "| " + r.map((c, i) => pad(c, widths[i], Boolean(numericCols[i]))).join(" | ") + " |";
+  const rule =
+    "| " +
+    widths
+      .map((w, i) => (numericCols[i] ? "-".repeat(Math.max(2, w - 1)) + ":" : "-".repeat(w)))
+      .join(" | ") +
+    " |";
+  return [formatRow(all[0]), rule, ...all.slice(1).map(formatRow)].join("\n");
+}
