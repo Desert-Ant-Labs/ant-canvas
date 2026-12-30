@@ -46,8 +46,18 @@ When the user asks for a shareable report, board pack, or HTML dashboard:
 2. Call the `render_report` tool (in Desert Ant CLI or via `ant-canvas-mcp`) or run `desertant render report.md -o report.html`.
 3. Every compiled `.html` file is 100% offline with zero CDN dependencies, dark/light toggle, print/PDF styles, and Copy/Save controls.
 
+## Color hierarchy (for clear visual communication)
+
+Series colors are assigned in column order (`column 1` = primary, `column 2` = secondary, `column 3` = tertiary, `columns 4+` = muted grayscale). Use this deliberately:
+
+- **Put the hero or subject first:** Always place your primary metric, product, or "us" series in the first data column so it wears the primary Teal highlight.
+- **Multi-segment breakdowns (2 to 3 distinct categories):** Keep the default `editorial` (`Teal`) palette: Teal primary, muted Terracotta secondary, Warm Sand tertiary, and grayscale for `Other 1..6`.
+- **Hero vs rivals benchmarks:** Set `palette: focus` in YAML frontmatter (or `workspace_render_report`) so only the first series wears Teal and every comparison bar recedes into stepped grayscale.
+- **Other built-in palettes:** `sage`, `slate`, `terracotta`, and `mono` (or override individual roles via `primary:`, `secondary:`, `tertiary:`, `others:`).
+
 ## Rules for clean visuals
 
 - Pick the simplest chart type that answers the question; do not wrap a single number in a bar chart.
 - Keep titles short and concrete, and put units in `sub` or `unit`.
+- Only add a `Spark` column to `kpi` blocks for true sequential time series; use `Note` for static snapshots or benchmark summaries.
 - Keep data honest: every number must come from the user's files or measured results.
