@@ -92,9 +92,10 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
 
   const emptyRow = `<tr class="av-tr-empty" data-av-table-empty hidden><td colspan="${nCols + 1}">No matching rows.</td></tr>`;
 
+  const scrollCls = spec.rows.length > 20 ? "av-table-scroll is-long" : "av-table-scroll";
   const bodyHtml =
     controlsHtml +
-    `<div class="av-table-scroll">` +
+    `<div class="${scrollCls}">` +
       `<table class="av-table" data-av-table>` +
         `<thead><tr>${thFirst}${thRest}</tr></thead>` +
         `<tbody>${trs}${emptyRow}</tbody>` +

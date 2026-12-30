@@ -154,6 +154,8 @@ export interface RenderOptions {
   includeSource?: boolean;
   /** Whether to append theme.footer to this card (false inside full compiled reports where footer sits once at document bottom). */
   showThemeFooter?: boolean;
+  /** Compact coordinate geometry for side-by-side multi-panel grid cells so text stays crisp at 1:1 scale. */
+  compact?: boolean;
 }
 
 export interface DocumentOptions {

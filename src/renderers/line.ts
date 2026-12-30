@@ -50,19 +50,20 @@ export function renderLineOrArea(spec: VizSpec, theme: ResolvedTheme, opts?: Ren
     includeZero: isArea || spec.min === 0,
   });
 
-  const tickW = Math.max(46, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 12));
-  const showDirectLabels = nSeries <= 5 && nRows >= 2;
+  const compact = Boolean(opts?.compact);
+  const tickW = Math.max(40, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
+  const showDirectLabels = !compact && nSeries <= 5 && nRows >= 2;
   const rightLabelW = showDirectLabels
     ? Math.min(130, Math.max(54, ...spec.headers.map((h) => estimateTextWidth(h, 11.5) + 18)))
-    : 18;
+    : 14;
 
-  const W = 720;
+  const W = compact ? 420 : 720;
   const padL = tickW;
   const padR = rightLabelW;
   const padT = 18;
   const padB = 34;
-  const plotW = Math.max(240, W - padL - padR);
-  const plotH = 248;
+  const plotW = Math.max(200, W - padL - padR);
+  const plotH = compact ? 236 : 248;
   const H = padT + plotH + padB;
 
   const xOf = (idx: number) => (nRows <= 1 ? padL + plotW / 2 : padL + (idx / (nRows - 1)) * plotW);

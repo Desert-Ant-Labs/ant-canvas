@@ -14,6 +14,7 @@ export function renderGrid(
       const fullSpan = child.type === "kpi" || child.type === "table" || child.type === "callout";
       const html = renderChild(child, {
         ...opts,
+        compact: cols >= 2 && !fullSpan,
         themeCascade: [...(opts?.themeCascade || []), opts?.theme, spec.theme],
       });
       return `<div class="av-grid-cell${fullSpan ? " is-span-all" : ""}">${html}</div>`;

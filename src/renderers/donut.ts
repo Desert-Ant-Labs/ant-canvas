@@ -153,7 +153,7 @@ function renderStackedShare(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       const tip = `${row.label} · ${spec.headers[sIdx]}: ${cell.text} (${pctStr})`;
 
       svg.push(
-        `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${accX.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH}" rx="3.5" fill="${seriesColorVar(sIdx)}"/>`
+        `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${accX.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH}" rx="6" fill="${seriesColorVar(sIdx)}"/>`
       );
 
       const insideLabel = cell.text;
