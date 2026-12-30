@@ -57,13 +57,13 @@ export function renderLineOrArea(spec: VizSpec, theme: ResolvedTheme, opts?: Ren
     ? Math.min(130, Math.max(54, ...spec.headers.map((h) => estimateTextWidth(h, 11.5) + 18)))
     : 14;
 
-  const W = compact ? 420 : 720;
+  const W = compact ? 540 : 720;
   const padL = tickW;
   const padR = rightLabelW;
   const padT = 18;
   const padB = 34;
-  const plotW = Math.max(200, W - padL - padR);
-  const plotH = compact ? 236 : 248;
+  const plotW = Math.max(220, W - padL - padR);
+  const plotH = compact ? 210 : 240;
   const H = padT + plotH + padB;
 
   const xOf = (idx: number) => (nRows <= 1 ? padL + plotW / 2 : padL + (idx / (nRows - 1)) * plotW);
@@ -150,14 +150,14 @@ export function renderLineOrArea(spec: VizSpec, theme: ResolvedTheme, opts?: Ren
       }
       if (seg.length >= 2) {
         svg.push(
-          `<path class="av-line" data-series-idx="${s}" d="${d}" fill="none" stroke="${seriesColorVar(s)}" stroke-width="${s === 0 ? 2.4 : 2}" stroke-linecap="round" stroke-linejoin="round"/>`
+          `<path class="av-line" data-series-idx="${s}" d="${d}" fill="none" stroke="${seriesColorVar(s)}" stroke-width="${s === 0 ? 2 : 1.75}" stroke-linecap="round" stroke-linejoin="round"/>`
         );
       }
       for (const p of seg) {
         const tip = nSeries > 1
           ? `${spec.rows[p.rIdx].label} · ${spec.headers[s]}: ${p.text}`
           : `${spec.rows[p.rIdx].label}: ${p.text}`;
-        const r = spec.points ? 3.5 : 2.2;
+        const r = spec.points ? 3 : 2;
         svg.push(
           `<circle class="av-dot${spec.points ? "" : " is-subtle"}" data-series-idx="${s}" data-tip="${escAttr(tip)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${seriesColorVar(s)}"/>`
         );

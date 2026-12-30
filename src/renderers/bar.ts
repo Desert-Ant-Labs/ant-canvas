@@ -59,28 +59,28 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
 
   const compact = Boolean(opts?.compact);
   const maxLabelW = Math.min(
-    compact ? 140 : 236,
+    compact ? 156 : 236,
     Math.max(76, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 18))
   );
   const maxValW = Math.min(
-    compact ? 76 : 116,
+    compact ? 84 : 116,
     Math.max(
       50,
       ...spec.rows.flatMap((r) => r.cells.map((c) => estimateTextWidth(formatBarValueLabel(c.text, spec.unit), 11.5) + 14))
     )
   );
 
-  const W = compact ? 420 : 720;
+  const W = compact ? 540 : 720;
   const padL = maxLabelW;
   const padR = stacked ? 56 : maxValW;
   const padT = spec.target !== null ? 24 : 10;
   const padB = 30;
-  const plotW = Math.max(170, W - padL - padR);
+  const plotW = Math.max(200, W - padL - padR);
 
-  const barH = stacked ? 24 : nSeries === 1 ? 22 : nSeries === 2 ? 15 : 12;
+  const barH = stacked ? 22 : nSeries === 1 ? 18 : nSeries === 2 ? 13 : 11;
   const barGap = stacked ? 0 : 4;
-  const groupH = stacked ? Math.max(34, barH + 8) : Math.max(32, nSeries * barH + (nSeries - 1) * barGap);
-  const rowGap = 18;
+  const groupH = stacked ? Math.max(32, barH + 8) : Math.max(30, nSeries * barH + (nSeries - 1) * barGap);
+  const rowGap = 16;
   const plotH = spec.rows.length * groupH + Math.max(0, spec.rows.length - 1) * rowGap;
   const H = padT + plotH + padB;
 
@@ -155,7 +155,7 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
         else negAcc += v;
         const bw = Math.max(1.5, x1 - x0 - 1.5);
         const tip = `${row.label} · ${spec.headers[sIdx]}: ${cell.text}`;
-        const barRx = Math.min(6, +(barH * 0.35).toFixed(1));
+        const barRx = Math.min(4.5, +(barH * 0.28).toFixed(1));
         svg.push(
           `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${x0.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH}" rx="${barRx}" fill="${seriesColorVar(sIdx)}"/>`
         );
@@ -180,7 +180,7 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
         const bw = Math.max(2, Math.abs(vx - zeroX));
         const fill = nSeries === 1 && cell.value < 0 ? "var(--av-negative)" : seriesColorVar(sIdx);
         const tip = nSeries > 1 ? `${row.label} · ${spec.headers[sIdx]}: ${cell.text}` : `${row.label}: ${cell.text}`;
-        const barRx = Math.min(7, +(barH * 0.38).toFixed(1));
+        const barRx = Math.min(4.5, +(barH * 0.28).toFixed(1));
         svg.push(
           `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${leftX.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH}" rx="${barRx}" fill="${fill}"/>`
         );
@@ -244,14 +244,14 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
 
   const compact = Boolean(opts?.compact);
   const tickW = Math.max(40, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
-  const W = compact ? 420 : 720;
+  const W = compact ? 540 : 720;
   const padL = tickW;
   const padR = 14;
   const padT = 24;
   const hasSub = spec.rows.some((r) => Boolean(r.sub));
   const padB = hasSub ? 48 : 34;
   const plotW = W - padL - padR;
-  const plotH = compact ? 236 : 250;
+  const plotH = compact ? 210 : 240;
   const H = padT + plotH + padB;
 
   const yOf = (v: number) => padT + (1 - axis.at(v)) * plotH;
@@ -288,7 +288,7 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
   }
 
   const slotW = plotW / Math.max(1, spec.rows.length);
-  const maxBarW = stacked ? 44 : Math.min(34, Math.max(10, (slotW * 0.72) / Math.max(1, nSeries) - 3));
+  const maxBarW = stacked ? 34 : Math.min(26, Math.max(10, (slotW * 0.62) / Math.max(1, nSeries) - 3));
   const gap = 3;
 
   spec.rows.forEach((row, rIdx) => {
@@ -297,7 +297,7 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
     if (stacked) {
       let posAcc = 0;
       let negAcc = 0;
-      const bw = Math.min(44, slotW * 0.56);
+      const bw = Math.min(34, slotW * 0.5);
       const bx = cx - bw / 2;
       row.cells.forEach((cell, sIdx) => {
         if (cell.value === null || cell.value === 0) return;
@@ -328,7 +328,7 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
         const bh = Math.max(2, Math.abs(vy - zeroY));
         const fill = nSeries === 1 && cell.value < 0 ? "var(--av-negative)" : seriesColorVar(sIdx);
         const tip = nSeries > 1 ? `${row.label} · ${spec.headers[sIdx]}: ${cell.text}` : `${row.label}: ${cell.text}`;
-        const colRx = Math.min(8, +(maxBarW * 0.26).toFixed(1));
+        const colRx = Math.min(4.5, +(maxBarW * 0.2).toFixed(1));
         svg.push(
           `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${bx.toFixed(1)}" y="${topY.toFixed(1)}" width="${maxBarW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${colRx}" fill="${fill}"/>`
         );
