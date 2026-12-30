@@ -65,14 +65,15 @@ export function renderScatter(spec: VizSpec, theme: ResolvedTheme, opts?: Render
     includeZero: false,
   });
 
-  const yTickW = Math.max(48, ...yAxis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 14));
-  const W = 740;
+  const W = opts?.width && opts.width > 0 ? Math.max(280, Math.min(760, Math.round(opts.width))) : opts?.compact ? 540 : 740;
+  const narrow = W < 440;
+  const yTickW = Math.max(42, ...yAxis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 12));
   const padL = yTickW + (spec.yLabel ? 16 : 0);
-  const padR = 26;
+  const padR = narrow ? 16 : 26;
   const padT = 22;
   const padB = spec.xLabel ? 50 : 34;
-  const plotW = W - padL - padR;
-  const plotH = 310;
+  const plotW = Math.max(150, W - padL - padR);
+  const plotH = narrow ? 230 : 310;
   const H = padT + plotH + padB;
 
   // Pad interior 4% so dots at min/max don't sit half-clipped on frame borders

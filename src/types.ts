@@ -11,7 +11,8 @@ export type VizType =
   | "stack"
   | "table"
   | "callout"
-  | "grid";
+  | "grid"
+  | "flow";
 
 export type CanonicalVizType =
   | "kpi"
@@ -24,7 +25,8 @@ export type CanonicalVizType =
   | "stack"
   | "table"
   | "callout"
-  | "grid";
+  | "grid"
+  | "flow";
 
 /** Surface mode: `light` (default Paper), `dark`, or `auto` (`paper` and `neutral` alias `light`). */
 export type ThemePresetName = "light" | "dark" | "auto" | "paper" | "neutral";
@@ -138,6 +140,20 @@ export interface VizSpec {
   rows: ParsedRow[];
   bodyText: string;
   children?: VizSpec[];
+  direction?: "lr" | "tb";
+  flowGraph?: {
+    direction: "lr" | "tb";
+    nodes: Array<{
+      id: string;
+      label: string;
+      sub: string;
+      shape: "box" | "pill" | "circle" | "diamond" | "db";
+      tone: "default" | "accent" | "secondary" | "tertiary" | "positive" | "warning" | "negative" | "muted";
+      group?: string;
+    }>;
+    edges: Array<{ from: string; to: string; label: string; style: "solid" | "dashed" | "bi" }>;
+    groups: Array<{ id: string; title: string; nodeIds: string[] }>;
+  };
   rawSource: string;
 }
 
@@ -167,6 +183,8 @@ export interface RenderOptions {
   showThemeFooter?: boolean;
   /** Compact coordinate geometry for side-by-side multi-panel grid cells so text stays crisp at 1:1 scale. */
   compact?: boolean;
+  /** Target container pixel width (e.g. 310 on mobile/sidebars) so chart SVGs lay out at 1:1 readable font size (>= 11px). */
+  width?: number;
   /** Inherit theme CSS variables from the host document's `:root` so live light/dark toggling updates every card. */
   inheritTheme?: boolean;
 }
@@ -188,4 +206,42 @@ export interface DocumentOptions {
   cssText?: string;
   /** Optional raw IIFE runtime JS to inline (defaults to bundled ant-viz.iife.js). */
   runtimeJs?: string;
+}
+
+export type ScratchpadKind = "html" | "svg" | "canvas";
+
+export interface ScratchpadSpec {
+  kind: ScratchpadKind;
+  title?: string;
+  content: string;
+}
+
+export interface ScratchpadValidationResult {
+  valid: boolean;
+  kind: ScratchpadKind;
+  issues: ValidationIssue[];
+}
+
+export interface ScratchpadEdit {
+  old_string: string;
+  new_string: string;
+}
+
+export interface ScratchpadPatchResult {
+  ok: boolean;
+  content: string;
+  applied: number;
+  error?: string;
+}
+
+export interface ScratchpadBuildOptions {
+  theme?: ThemeInput;
+  themeCascade?: Array<ThemeInput | undefined>;
+  preferDark?: boolean;
+  /** Optional raw `ant-canvas.bundle.js` string to inline when the sketch uses `AntCanvas` or `kind: "canvas"`. */
+  bundleJs?: string;
+  /** Optional extra CSS to inline. */
+  cssText?: string;
+  /** Force inlining `bundleJs` even if the sketch does not mention `AntCanvas`. */
+  includeCanvas?: boolean;
 }

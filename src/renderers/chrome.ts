@@ -137,9 +137,10 @@ export function wrapCard(opts: {
         `</div>`
       : "";
 
-  const headHtml =
-    headLeft || toolbarHtml
-      ? `<div class="av-head">${headLeft}${toolbarHtml}</div>`
+  const headHtml = headLeft
+    ? `<div class="av-head">${headLeft}${toolbarHtml}</div>`
+    : toolbarHtml
+      ? `<div class="av-head av-head--floating">${toolbarHtml}</div>`
       : "";
 
   const noteHtml = spec.note ? `<div class="av-note">${esc(spec.note)}</div>` : "";

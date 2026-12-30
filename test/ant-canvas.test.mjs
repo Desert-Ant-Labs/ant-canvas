@@ -432,3 +432,218 @@ title: Severity Mix
   const darkTheme = resolveTheme([{ preset: "dark" }]);
   assert.equal(darkTheme.isDark, true);
 });
+
+test("flow diagram renderer handles LR/TB, groups, shapes, tones, chained arrows, cycles, and Mermaid tolerance", async () => {
+  const { validateViz, renderCanvas } = await import(resolve(DIST, "ant-canvas.esm.js"));
+
+  const src = `
+type: flow
+title: Local Agent Pipeline
+direction: lr
+---
+User((User)) -> UI[Web Chat]
+group Local Runtime {
+  UI -> Server[da serve; localhost | accent]: HTTPS
+  Server -> Router{Needs Tool?}
+  Router -> LLM[Local Model | accent]: KV cache
+  Router -> Tools[Sandbox Runner | positive] -> Store[(SQLite)]
+  Tools --> Router: compact summary
+}
+LLM -> UI: SSE stream
+`;
+  const v = validateViz(src);
+  assert.equal(v.valid, true, JSON.stringify(v.issues));
+  assert.equal(v.spec.type, "flow");
+  assert.equal(v.spec.flowGraph.nodes.length, 7);
+  assert.equal(v.spec.flowGraph.groups.length, 1);
+  assert.equal(v.spec.flowGraph.groups[0].title, "Local Runtime");
+  assert.ok(v.spec.flowGraph.edges.some((e) => e.from === "Tools" && e.to === "Router" && e.style === "dashed"));
+
+  const html = renderCanvas(src);
+  assert.ok(html.includes('data-av-type="flow"'));
+  assert.ok(html.includes("av-flow-group-title"));
+  assert.ok(html.includes("Local Runtime"));
+  assert.ok(html.includes("av-flow-edge-label"));
+  assert.ok(html.includes("HTTPS"));
+  assert.ok(html.includes('data-av-flow-node="Server"'));
+
+  // Mermaid-habit tolerance (no explicit `type: flow`, `flowchart TD`, `-->|label|`)
+  const mermaidish = `
+flowchart TD
+A[Request] -->|parse| B[Validate]
+B --> C((Done))
+`;
+  const mv = validateViz(mermaidish);
+  assert.equal(mv.valid, true, JSON.stringify(mv.issues));
+  assert.equal(mv.spec.type, "flow");
+  assert.equal(mv.spec.direction, "tb");
+  assert.equal(mv.spec.flowGraph.nodes.length, 3);
+  assert.equal(mv.spec.flowGraph.edges[0].label, "parse");
+
+  // XSS escaping in flow node labels
+  const xssFlow = renderCanvas(`type: flow\nA[<script>alert(1)</script>] -> B[Safe]`);
+  assert.ok(!xssFlow.includes("<script>alert(1)</script>"));
+});
+
+test("Scratchpad validator, SVG normalizer, whitespace-tolerant patcher, and strict-CSP HTML builder", async () => {
+  const {
+    validateScratchpad,
+    normalizeScratchpadSvg,
+    patchScratchpadContent,
+    buildScratchpadHtml,
+  } = await import(resolve(DIST, "ant-canvas.esm.js"));
+
+  // 1. Validation catches external CDN URLs, unclosed tags, and raw canvas fences in HTML
+  const badCdn = validateScratchpad({
+    kind: "html",
+    content: `<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><div>Hi</div>`,
+  });
+  assert.equal(badCdn.valid, false);
+  assert.ok(badCdn.issues[0].message.includes("External http(s)"));
+
+  const badSvg = validateScratchpad({ kind: "svg", content: `<svg><circle cx="10" cy="10" r="5"/>` });
+  assert.equal(badSvg.valid, false);
+  assert.ok(badSvg.issues[0].message.includes("Unclosed <svg>"));
+
+  const badFence = validateScratchpad({
+    kind: "html",
+    content: "<div>```canvas\ntype: bar\n```</div>",
+  });
+  assert.equal(badFence.valid, false);
+
+  const okCanvas = validateScratchpad({
+    kind: "canvas",
+    content: "type: flow\nA[Input] -> B[Output]",
+  });
+  assert.equal(okCanvas.valid, true);
+
+  // 2. SVG normalization auto-injects xmlns and viewBox
+  const normSvg = normalizeScratchpadSvg(`<svg width="400" height="200"><rect width="400" height="200"/></svg>`);
+  assert.ok(normSvg.includes('xmlns="http://www.w3.org/2000/svg"'));
+  assert.ok(normSvg.includes('viewBox="0 0 400 200"'));
+
+  // 3. Whitespace-tolerant incremental patching
+  const orig = `<div class="card">\n    <h2>Title</h2>\n    <input type="range" max="50">\n</div>`;
+  const patched = patchScratchpadContent(orig, [
+    { old_string: `  <input type="range" max="50">`, new_string: `    <input type="range" max="100">` },
+  ]);
+  assert.equal(patched.ok, true);
+  assert.equal(patched.applied, 1);
+  assert.ok(patched.content.includes('max="100"'));
+
+  const missing = patchScratchpadContent(orig, [{ old_string: "nonexistent", new_string: "x" }]);
+  assert.equal(missing.ok, false);
+
+  // 4. buildScratchpadHtml injects strict CSP, design kit, AntSketch bridge, and theme vars
+  const htmlDoc = buildScratchpadHtml(
+    { kind: "html", title: "Compound Calculator", content: `<div class="card"><h1>Calculator</h1></div>` },
+    { theme: { preset: "dark", palette: "sage" } }
+  );
+  assert.ok(htmlDoc.includes("default-src 'none'"));
+  assert.ok(htmlDoc.includes('data-theme="dark"'));
+  assert.ok(htmlDoc.includes("window.AntSketch"));
+  assert.ok(htmlDoc.includes("av-scratchpad-kit"));
+  assert.ok(htmlDoc.includes("Compound Calculator"));
+
+  const svgDoc = buildScratchpadHtml(
+    { kind: "svg", title: "Diagram", content: `<svg width="320" height="180"><circle cx="50" cy="50" r="30"/></svg>` },
+    { theme: { preset: "light" } }
+  );
+  assert.ok(svgDoc.includes("sp-svg-stage"));
+  assert.ok(svgDoc.includes('viewBox="0 0 320 180"'));
+});
+
+test("Swarm 0.3.6 feedback fixes: narrow width layout, SVG sort arrows, YAML object list KPI, transparent dark bg, untitled table", async () => {
+  const { validateViz, renderCanvas, resolveTheme } = await import(resolve(DIST, "ant-canvas.esm.js"));
+
+  // 1. Narrow container width lays out SVG at 310px instead of scaling 720px down to 6px text
+  const narrowBar = renderCanvas(`type: bar\n| Region | Sales |\n| EMEA | 340 |\n| US | 290 |`, { width: 310 });
+  assert.ok(narrowBar.includes('viewBox="0 0 310 '), `Expected 310px viewBox, got: ${narrowBar.slice(0, 400)}`);
+
+  const narrowLine = renderCanvas(`type: line\n| Month | Rev |\n| Jan | 10 |\n| Feb | 20 |`, { width: 310 });
+  assert.ok(narrowLine.includes('viewBox="0 0 310 '));
+
+  // 2. Table sort indicator uses inline SVG, never Unicode emoji U+2195
+  const tbl = renderCanvas(`type: table\n| Name | Score |\n| Alpha | 95 |\n| Beta | 88 |`);
+  assert.ok(tbl.includes("av-sort-svg"));
+  assert.ok(!tbl.includes("↕"));
+
+  // 3. YAML list KPI block (Inkling-2-Mini format) parses cleanly without splitting "$14,800" on commas
+  const yamlKpi = `
+type: kpi
+- label: Rent
+  value: $14,800
+  delta: +4%
+- label: Payroll
+  value: $42,000
+  delta: -2%
+`;
+  const kv = validateViz(yamlKpi);
+  assert.equal(kv.valid, true, JSON.stringify(kv.issues));
+  assert.equal(kv.spec.rows.length, 2);
+  assert.equal(kv.spec.rows[0].label, "Rent");
+  assert.equal(kv.spec.rows[0].cells[0].text, "$14,800");
+  assert.equal(kv.spec.rows[0].cells[1].text, "+4%");
+
+  // 4. Non-hex bg ("transparent") with preset "dark" preserves isDark === true
+  const transDark = resolveTheme([{ preset: "dark", bg: "transparent" }]);
+  assert.equal(transDark.isDark, true);
+  assert.equal(transDark.ink, "#f2f3ef");
+
+  // 5. Untitled table uses floating toolbar (.av-head--floating) instead of an empty header strip
+  assert.ok(tbl.includes("av-head--floating"));
+});
+
+test("security & architecture regressions: chained flow colon, named palette, CSP comment bypass, SVG % width, 1-arg helpers", async () => {
+  const {
+    validateViz,
+    validateScratchpad,
+    normalizeScratchpadSvg,
+    buildScratchpadHtml,
+    AntCanvas,
+  } = await import(resolve(DIST, "ant-canvas.esm.js"));
+
+  // 1. Chained flow with colon edge label keeps all 3 nodes and 2 edges
+  const chain = validateViz(`type: flow\nUser((User)) -> API[Gateway | accent]: HTTPS -> DB[(Store)]`);
+  assert.equal(chain.valid, true, JSON.stringify(chain.issues));
+  assert.equal(chain.spec.flowGraph.nodes.length, 3);
+  assert.deepEqual(chain.spec.flowGraph.nodes.map((n) => n.id), ["User", "API", "DB"]);
+  assert.equal(chain.spec.flowGraph.edges.length, 2);
+  assert.equal(chain.spec.flowGraph.edges[0].label, "HTTPS");
+
+  // 2. Named palette (`palette: focus`) populates spec.theme.palette
+  const focused = validateViz(`type: bar\npalette: focus\n| Model | Latency |\n| Desert Ant | 18 |\n| Rival | 42 |`);
+  assert.equal(focused.valid, true);
+  assert.equal(focused.spec.theme?.palette, "focus");
+
+  // 3. CSP comment bypass & forbidden navigation vectors are neutralized
+  const commentAttack = buildScratchpadHtml({
+    kind: "html",
+    title: "Bypass Test",
+    content: `<!-- <head> --><html><head></head><body><div>Payload</div></body></html>`,
+  });
+  const cspIdx = commentAttack.indexOf("http-equiv=\"Content-Security-Policy\"");
+  const commentIdx = commentAttack.indexOf("<!--");
+  assert.ok(cspIdx > 0, "CSP meta tag must exist");
+  assert.ok(commentIdx === -1 || cspIdx < commentIdx, "CSP must appear before any untrusted comment");
+  assert.ok(commentAttack.includes("form-action 'none'"));
+  assert.ok(commentAttack.includes("base-uri 'none'"));
+  assert.ok(commentAttack.includes("worker-src 'none'"));
+
+  assert.equal(validateScratchpad({ kind: "html", content: `<meta http-equiv="refresh" content="0;url=https://evil.test">` }).valid, false);
+  assert.equal(validateScratchpad({ kind: "html", content: `<img src="//evil.test/track.gif">` }).valid, false);
+  assert.equal(validateScratchpad({ kind: "html", content: `<script src=https://evil.test/x.js></script>` }).valid, false);
+
+  // 4. normalizeScratchpadSvg ignores percentage width and preserves $ tokens
+  const pctSvg = normalizeScratchpadSvg(`<svg width="100%" height="100%" aria-label="$50"><rect width="10" height="10"/></svg>`);
+  assert.ok(pctSvg.includes('viewBox="0 0 720 420"'), `Should not build 100x100 viewBox from 100%: ${pctSvg}`);
+  assert.ok(pctSvg.includes('aria-label="$50"'));
+
+  // 5. 1-arg imperative helpers accept rows/columns and labels/values cleanly
+  const barFromRows = AntCanvas.bar({ title: "Memory", unit: "GB", columns: ["Item", "GB"], rows: [["Weights", 5.0], ["KV", 1.2]] });
+  assert.equal(typeof barFromRows, "string");
+  assert.ok(barFromRows.includes("Memory") && barFromRows.includes("Weights"));
+
+  const barFromLabels = AntCanvas.bar({ title: "Latency", labels: ["Desert Ant", "Rival"], values: [18, 42] });
+  assert.ok(barFromLabels.includes("Desert Ant") && barFromLabels.includes("42"));
+});

@@ -80,3 +80,44 @@ import Testing
     #expect(palettes.first?.dark.count == 9)
     #expect(palettes.contains { $0.id == "focus" })
 }
+
+@Test func flowValidationAndScratchpadBuilderWorkInProcess() throws {
+    let flow = """
+    type: flow
+    title: Request Pipeline
+    direction: lr
+    ---
+    Client((User)) -> API[Gateway | accent]: HTTPS -> DB[(SQLite)]
+    """
+    #expect(AntCanvasKit.validate(flow).isEmpty)
+
+    let badCdn = AntCanvasKit.validateScratchpad(
+        kind: "html",
+        content: "<script src=\"https://example.com/lib.js\"></script><div>Hi</div>"
+    )
+    #expect(!badCdn.isEmpty)
+
+    let okIssues = AntCanvasKit.validateScratchpad(
+        kind: "svg",
+        content: "<svg width=\"320\" height=\"180\"><circle cx=\"60\" cy=\"60\" r=\"40\"/></svg>"
+    )
+    #expect(okIssues.isEmpty)
+
+    let html = try AntCanvasKit.buildScratchpadHTML(
+        kind: "html",
+        content: "<div class=\"card\"><h2>Latency Simulator</h2></div>",
+        title: "Latency Simulator",
+        theme: AntCanvasTheme(preset: "dark", palette: "sage")
+    )
+    #expect(html.contains("Content-Security-Policy"))
+    #expect(html.contains("window.AntSketch"))
+    #expect(html.contains("Latency Simulator"))
+    #expect(html.contains("data-theme=\"dark\""))
+}
+
+@Test func jsExceptionPathDoesNotTriggerExclusivityCrash() {
+    #if canImport(JavaScriptCore)
+    let err = AntCanvasKit._triggerJSExceptionForTesting()
+    #expect(err?.contains("synthetic-js-exc") == true)
+    #endif
+}

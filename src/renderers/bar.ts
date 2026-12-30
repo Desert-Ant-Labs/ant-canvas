@@ -65,24 +65,26 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
   });
 
   const compact = Boolean(opts?.compact);
+  const W = opts?.width && opts.width > 0 ? Math.max(270, Math.min(760, Math.round(opts.width))) : compact ? 540 : 720;
+  const narrow = W < 440;
+  const maxLabelCap = narrow ? Math.round(W * 0.36) : compact ? 156 : 236;
   const maxLabelW = Math.min(
-    compact ? 156 : 236,
-    Math.max(76, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 18))
+    maxLabelCap,
+    Math.max(narrow ? 64 : 76, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 16))
   );
   const maxValW = Math.min(
-    compact ? 84 : 116,
+    narrow ? 68 : compact ? 84 : 116,
     Math.max(
-      50,
-      ...spec.rows.flatMap((r) => r.cells.map((c) => estimateTextWidth(formatBarValueLabel(c.text, spec.unit), 11.5) + 14))
+      46,
+      ...spec.rows.flatMap((r) => r.cells.map((c) => estimateTextWidth(formatBarValueLabel(c.text, spec.unit), 11.5) + 12))
     )
   );
 
-  const W = compact ? 540 : 720;
   const padL = maxLabelW;
-  const padR = stacked ? 56 : maxValW;
+  const padR = stacked ? (narrow ? 44 : 56) : maxValW;
   const padT = spec.target !== null ? 24 : 10;
   const padB = 30;
-  const plotW = Math.max(200, W - padL - padR);
+  const plotW = Math.max(110, W - padL - padR);
 
   const barH = stacked ? 22 : nSeries === 1 ? 18 : nSeries === 2 ? 13 : 11;
   const barGap = stacked ? 0 : 4;
@@ -250,14 +252,14 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
   });
 
   const compact = Boolean(opts?.compact);
-  const tickW = Math.max(40, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
-  const W = compact ? 540 : 720;
+  const W = opts?.width && opts.width > 0 ? Math.max(270, Math.min(760, Math.round(opts.width))) : compact ? 540 : 720;
+  const tickW = Math.max(38, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
   const padL = tickW;
   const padR = 14;
   const padT = 24;
   const hasSub = spec.rows.some((r) => Boolean(r.sub));
   const padB = hasSub ? 48 : 34;
-  const plotW = W - padL - padR;
+  const plotW = Math.max(140, W - padL - padR);
   const plotH = compact ? 210 : 240;
   const H = padT + plotH + padB;
 

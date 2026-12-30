@@ -1,4 +1,6 @@
 import { humanizeLabel, parseDateMs, parseNumericCell } from "./format.js";
+import { CHART_PALETTES } from "./theme.js";
+import { parseFlowGraph } from "./renderers/flow.js";
 import type {
   CanonicalVizType,
   ParsedCell,
@@ -65,6 +67,15 @@ const TYPE_ALIASES: Record<string, CanonicalVizType> = {
   alert: "callout",
   insight: "callout",
   takeaway: "callout",
+  flow: "flow",
+  flowchart: "flow",
+  diagram: "flow",
+  architecture: "flow",
+  pipeline: "flow",
+  dag: "flow",
+  workflow: "flow",
+  state: "flow",
+  system: "flow",
 };
 
 const STACKED_TYPE_HINTS = new Set(["stacked_bar", "stacked_column"]);
@@ -103,7 +114,7 @@ function jsonObjectToSource(raw: string): string | null {
       "x", "y", "xlabel", "ylabel", "scale", "xscale", "min", "max", "target",
       "target_label", "stacked", "smooth", "points", "frontier", "highlight", "tone",
       "databars", "heatmap", "searchable", "columns", "cols", "theme", "preset",
-      "accent", "bg", "ink", "font", "mono", "radius", "footer", "body", "text",
+      "palette", "direction", "accent", "bg", "ink", "font", "mono", "radius", "footer", "body", "text",
     ];
     for (const k of scalarKeys) {
       if (obj[k] !== undefined && obj[k] !== null && typeof obj[k] !== "object") {
@@ -232,6 +243,50 @@ function splitLabelAndSub(raw: string): { label: string; sub: string } {
   };
 }
 
+function parseYamlObjectList(lines: string[]): string[][] | null {
+  const nonEmpty = lines.map((l) => l.trim()).filter(Boolean);
+  if (nonEmpty.length === 0 || !/^-\s+[a-z][a-z0-9_-]*:\s*/i.test(nonEmpty[0])) {
+    return null;
+  }
+  const items: Array<Record<string, string>> = [];
+  let cur: Record<string, string> | null = null;
+  for (const line of nonEmpty) {
+    const startMatch = line.match(/^-\s+([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    if (startMatch) {
+      cur = {};
+      items.push(cur);
+      cur[startMatch[1].toLowerCase()] = stripQuotes(startMatch[2]);
+      continue;
+    }
+    const kvMatch = line.match(/^([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    if (kvMatch && cur) {
+      cur[kvMatch[1].toLowerCase()] = stripQuotes(kvMatch[2]);
+      continue;
+    }
+    return null;
+  }
+  if (items.length === 0) return null;
+
+  const allKeys = Array.from(new Set(items.flatMap((it) => Object.keys(it))));
+  if (allKeys.length < 2) return null;
+
+  const preferredOrder = [
+    "metric", "label", "name", "title", "category", "item",
+    "value", "amount", "score", "count",
+    "delta", "change",
+    "note", "sub", "subtitle",
+    "spark", "trend",
+  ];
+  const orderedKeys = [
+    ...preferredOrder.filter((k) => allKeys.includes(k)),
+    ...allKeys.filter((k) => !preferredOrder.includes(k)),
+  ];
+  return [
+    orderedKeys,
+    ...items.map((it) => orderedKeys.map((k) => it[k] ?? "")),
+  ];
+}
+
 function parseTableFromJSON(rawJson: string): string[][] | null {
   try {
     const parsed = JSON.parse(rawJson);
@@ -275,11 +330,40 @@ export function validateViz(source: string): ValidationResult {
   const plainLines: Array<{ line: number; text: string }> = [];
   let inBody = false;
   let gridChildStartIdx = -1;
+  let flowBodyStartIdx = -1;
+
+  const FLOW_HEADER_KEYS = new Set([
+    "type", "chart", "kind", "title", "sub", "subtitle", "note", "footer",
+    "direction", "dir", "rankdir", "theme", "preset", "palette", "colors",
+    "accent", "bg", "ink", "font", "mono", "radius",
+  ]);
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const trimmed = raw.trim();
     const lineNo = i + 1;
+
+    if (!inBody && opts.type && TYPE_ALIASES[normalizeTypeKey(opts.type)] === "flow") {
+      if (/^---+$/.test(trimmed)) {
+        flowBodyStartIdx = i + 1;
+        break;
+      }
+      const headerKv = trimmed.match(/^(?:-\s+)?([a-z][a-z0-9_-]*):\s*(.*)$/i);
+      const isFlowHeader =
+        !trimmed ||
+        /^#{1,6}\s+/.test(trimmed) ||
+        (Boolean(headerKv) && FLOW_HEADER_KEYS.has(headerKv![1].toLowerCase()) && !/(?:<->|-\.->|\.\.>|-->|->|=>)/.test(trimmed));
+      if (!isFlowHeader) {
+        flowBodyStartIdx = i;
+        break;
+      }
+    }
+
+    if (!inBody && !opts.type && /^(?:graph|flowchart)\s+(?:LR|RL|TB|TD)\s*;?$/i.test(trimmed)) {
+      opts.type = "flow";
+      flowBodyStartIdx = i;
+      break;
+    }
 
     if (!inBody && opts.type && TYPE_ALIASES[normalizeTypeKey(opts.type)] === "grid") {
       if (/^---+$/.test(trimmed)) {
@@ -361,14 +445,14 @@ export function validateViz(source: string): ValidationResult {
       continue;
     }
 
-    // Header key: value parsing (before table or JSON/CSV body)
-    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    // Header key: value parsing (before table, YAML object list, or JSON/CSV body)
+    if (trimmed.startsWith("[") || trimmed.startsWith("{") || /^-\s+[a-z][a-z0-9_-]*:\s*/i.test(trimmed)) {
       inBody = true;
       plainLines.push({ line: lineNo, text: raw });
       continue;
     }
 
-    const kv = trimmed.match(/^(?:-\s+)?([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    const kv = trimmed.match(/^([a-z][a-z0-9_-]*):\s*(.*)$/i);
     if (kv && !trimmed.includes(",")) {
       const rawKey = kv[1].toLowerCase();
       const k = rawKey === "chart" || rawKey === "kind" ? "type" : rawKey;
@@ -408,9 +492,13 @@ export function validateViz(source: string): ValidationResult {
           hasThemeOverride = true;
         }
       } else if (k === "colors" || k === "palette") {
-        // Explicit hex palette override e.g. `palette: #1f5a5c, #c4843d, #4a6fa5`
+        // Explicit hex palette override e.g. `palette: #1f5a5c, #c4843d, #4a6fa5`,
+        // or named palette override e.g. `palette: focus` / `palette: sage`.
         if (v.includes("#")) {
           theme.series = v.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+          hasThemeOverride = true;
+        } else if (v.toLowerCase() in CHART_PALETTES) {
+          theme.palette = v.toLowerCase() as keyof typeof CHART_PALETTES;
           hasThemeOverride = true;
         } else {
           opts[k] = v;
@@ -422,7 +510,7 @@ export function validateViz(source: string): ValidationResult {
     }
 
     // Comma-separated header/value line or callout prose
-    const kvComma = trimmed.match(/^(?:-\s+)?([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    const kvComma = trimmed.match(/^([a-z][a-z0-9_-]*):\s*(.*)$/i);
     if (kvComma && ["title", "sub", "subtitle", "note", "footer", "font", "mono", "palette", "colors", "x", "y", "target_label"].includes(kvComma[1].toLowerCase())) {
       const k = kvComma[1].toLowerCase();
       const v = stripQuotes(kvComma[2]);
@@ -433,8 +521,14 @@ export function validateViz(source: string): ValidationResult {
       } else if (k === "mono") {
         theme.mono = v;
         hasThemeOverride = true;
-      } else if ((k === "palette" || k === "colors") && v.includes("#")) {
-        theme.series = v.split(",").map((s) => s.trim()).filter(Boolean);
+      } else if (k === "palette" || k === "colors") {
+        if (v.includes("#")) {
+          theme.series = v.split(",").map((s) => s.trim()).filter(Boolean);
+          hasThemeOverride = true;
+        } else if (v.toLowerCase() in CHART_PALETTES) {
+          theme.palette = v.toLowerCase() as keyof typeof CHART_PALETTES;
+          hasThemeOverride = true;
+        }
         hasThemeOverride = true;
       } else {
         opts[k] = v;
@@ -452,12 +546,70 @@ export function validateViz(source: string): ValidationResult {
     issues.push({
       line: 1,
       severity: "error",
-      message: `Unknown chart type "${rawType}". Use one of: kpi, bar, column, line, area, scatter, donut, stack, table, callout, grid.`,
+      message: `Unknown chart type "${rawType}". Use one of: kpi, bar, column, line, area, scatter, donut, stack, table, callout, grid, flow.`,
     });
     return { valid: false, issues };
   }
   if (STACKED_TYPE_HINTS.has(rawType) && opts.stacked === undefined) {
     opts.stacked = "true";
+  }
+
+  // Handle declarative `flow` architecture / pipeline / state diagrams
+  if (type === "flow") {
+    const dirRaw = (opts.direction || opts.dir || opts.rankdir || "lr").trim().toLowerCase();
+    const dir: "lr" | "tb" = dirRaw === "tb" || dirRaw === "td" || dirRaw === "vertical" || dirRaw === "down" ? "tb" : "lr";
+    const flowLines =
+      flowBodyStartIdx >= 0 ? lines.slice(flowBodyStartIdx) : plainLines.map((p) => p.text);
+    const flowGraph = parseFlowGraph(flowLines, dir);
+    if (flowGraph.nodes.length === 0) {
+      issues.push({
+        line: 1,
+        severity: "error",
+        message: "Flow diagram needs at least one node or edge (for example: Client[Browser] -> Server[API]: HTTPS).",
+      });
+      return { valid: false, issues };
+    }
+    return {
+      valid: true,
+      issues,
+      spec: {
+        type: "flow",
+        title: opts.title || "",
+        subtitle: opts.sub || opts.subtitle || "",
+        note: opts.note || "",
+        footer: footers,
+        unit: "",
+        xunit: "",
+        xLabel: "",
+        yLabel: "",
+        scale: "linear",
+        xscale: "linear",
+        min: null,
+        max: null,
+        target: null,
+        targetLabel: "",
+        stacked: false,
+        smooth: false,
+        points: false,
+        frontier: "",
+        highlight: "",
+        tone: "info",
+        interactive: true,
+        databars: false,
+        heatmap: false,
+        searchable: false,
+        maxSlices: 5,
+        columns: 1,
+        theme: hasThemeOverride ? theme : undefined,
+        rowHeader: "",
+        headers: [],
+        rows: [],
+        bodyText: "",
+        direction: flowGraph.direction,
+        flowGraph,
+        rawSource: source,
+      },
+    };
   }
 
   // Handle multi-panel `grid` dashboard blocks separated by `---`
@@ -581,13 +733,16 @@ export function validateViz(source: string): ValidationResult {
     };
   }
 
-  // Extract tabular matrix from pipe table, JSON array, or inline CSV
+  // Extract tabular matrix from pipe table, YAML object list, JSON array, or inline CSV
   let matrix: string[][] = [];
   if (pipeLines.length > 0) {
     matrix = pipeLines.map((p) => splitPipeRow(p.text));
   } else if (plainLines.length > 0) {
     const joined = plainLines.map((p) => p.text).join("\n").trim();
-    if (joined.startsWith("[") || joined.startsWith("{")) {
+    const yamlMatrix = parseYamlObjectList(plainLines.map((p) => p.text));
+    if (yamlMatrix) {
+      matrix = yamlMatrix;
+    } else if (joined.startsWith("[") || joined.startsWith("{")) {
       const parsedJson = parseTableFromJSON(joined);
       if (parsedJson) {
         matrix = parsedJson;

@@ -253,27 +253,44 @@
   color: var(--av-ink);
 }
 
-.av-sort-ind::after {
-  content: "↕";
-  font-size: 9.5px;
-  opacity: 0.28;
-  transition: opacity 0.12s ease;
+.av-sort-ind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--av-muted);
 }
 
-.av-sort-btn:hover .av-sort-ind::after {
-  opacity: 0.65;
+.av-sort-svg {
+  display: block;
 }
 
-.av-th[data-av-sort-dir="asc"] .av-sort-ind::after {
-  content: "↑";
+.av-sort-up,
+.av-sort-down {
+  opacity: 0.3;
+  transition: opacity 0.12s ease, stroke 0.12s ease;
+}
+
+.av-sort-btn:hover .av-sort-up,
+.av-sort-btn:hover .av-sort-down {
+  opacity: 0.68;
+}
+
+.av-th[data-av-sort-dir="asc"] .av-sort-up {
   opacity: 1;
-  color: var(--av-s1);
+  stroke: var(--av-s1);
 }
 
-.av-th[data-av-sort-dir="desc"] .av-sort-ind::after {
-  content: "↓";
+.av-th[data-av-sort-dir="asc"] .av-sort-down {
+  opacity: 0.16;
+}
+
+.av-th[data-av-sort-dir="desc"] .av-sort-down {
   opacity: 1;
-  color: var(--av-s1);
+  stroke: var(--av-s1);
+}
+
+.av-th[data-av-sort-dir="desc"] .av-sort-up {
+  opacity: 0.16;
 }
 
 .av-td {

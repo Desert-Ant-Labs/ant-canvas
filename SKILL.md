@@ -36,7 +36,16 @@ unit: s
 - `donut` / `stack`: part-to-whole composition.
 - `table`: sortable, searchable table with `databars: true`, `heatmap: true`, `searchable: true`.
 - `callout`: concise takeaway box (`tone: info`, `positive`, `warning`).
+- `flow`: declarative architecture, pipeline, state, or decision diagram (`direction: lr` or `tb`). Write compact arrows (`A[Client] -> B[Server | accent]: HTTPS -> C[(SQLite)]`), shapes (`[Box]`, `(Pill)`, `((Circle))`, `{Diamond}`, `[(Database)]`), tones (`| accent`, `| positive`, `| warning`, `| negative`, `| muted`), dashed feedback edges (`-->`), and optional `group Name { ... }` swimlanes.
 - `grid`: 2- or 3-column dashboard (`columns: 2`) with child panels separated by `---`.
+
+## Interactive Scratchpad sketches
+
+When the user asks for a custom interactive explainer, calculator, simulator, wireframe, or freeform SVG diagram:
+
+1. Call the `scratchpad` tool with `kind: "html"` or `kind: "svg"` (or `kind: "canvas"` for a standalone side-pane chart/flow).
+2. Keep sketches self-contained and offline with zero external CDN URLs. Use the preloaded `--av-*` theme tokens and utility classes (`.card`, `.grid`, `.row`, `.stack`, `.kpi`, `.badge`, `.btn`, `input[type=range]`), plus `window.AntCanvas` for embedded charts and `window.AntSketch.onThemeChange(fn)` for live light/dark sync.
+3. On follow-up tweaks, patch incrementally using `old_string` and `new_string` instead of regenerating the full file.
 
 ## Standalone offline HTML reports
 

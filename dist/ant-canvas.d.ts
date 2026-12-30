@@ -11,7 +11,8 @@ export type VizType =
   | "stack"
   | "table"
   | "callout"
-  | "grid";
+  | "grid"
+  | "flow";
 
 export type CanonicalVizType =
   | "kpi"
@@ -24,7 +25,8 @@ export type CanonicalVizType =
   | "stack"
   | "table"
   | "callout"
-  | "grid";
+  | "grid"
+  | "flow";
 
 /** Surface mode: `light` (default Paper), `dark`, or `auto` (`paper` and `neutral` alias `light`). */
 export type ThemePresetName = "light" | "dark" | "auto" | "paper" | "neutral";
@@ -138,6 +140,20 @@ export interface VizSpec {
   rows: ParsedRow[];
   bodyText: string;
   children?: VizSpec[];
+  direction?: "lr" | "tb";
+  flowGraph?: {
+    direction: "lr" | "tb";
+    nodes: Array<{
+      id: string;
+      label: string;
+      sub: string;
+      shape: "box" | "pill" | "circle" | "diamond" | "db";
+      tone: "default" | "accent" | "secondary" | "tertiary" | "positive" | "warning" | "negative" | "muted";
+      group?: string;
+    }>;
+    edges: Array<{ from: string; to: string; label: string; style: "solid" | "dashed" | "bi" }>;
+    groups: Array<{ id: string; title: string; nodeIds: string[] }>;
+  };
   rawSource: string;
 }
 
@@ -167,6 +183,8 @@ export interface RenderOptions {
   showThemeFooter?: boolean;
   /** Compact coordinate geometry for side-by-side multi-panel grid cells so text stays crisp at 1:1 scale. */
   compact?: boolean;
+  /** Target container pixel width (e.g. 310 on mobile/sidebars) so chart SVGs lay out at 1:1 readable font size (>= 11px). */
+  width?: number;
   /** Inherit theme CSS variables from the host document's `:root` so live light/dark toggling updates every card. */
   inheritTheme?: boolean;
 }
@@ -190,9 +208,84 @@ export interface DocumentOptions {
   runtimeJs?: string;
 }
 
+export type ScratchpadKind = "html" | "svg" | "canvas";
+
+export interface ScratchpadSpec {
+  kind: ScratchpadKind;
+  title?: string;
+  content: string;
+}
+
+export interface ScratchpadValidationResult {
+  valid: boolean;
+  kind: ScratchpadKind;
+  issues: ValidationIssue[];
+}
+
+export interface ScratchpadEdit {
+  old_string: string;
+  new_string: string;
+}
+
+export interface ScratchpadPatchResult {
+  ok: boolean;
+  content: string;
+  applied: number;
+  error?: string;
+}
+
+export interface ScratchpadBuildOptions {
+  theme?: ThemeInput;
+  themeCascade?: Array<ThemeInput | undefined>;
+  preferDark?: boolean;
+  /** Optional raw `ant-canvas.bundle.js` string to inline when the sketch uses `AntCanvas` or `kind: "canvas"`. */
+  bundleJs?: string;
+  /** Optional extra CSS to inline. */
+  cssText?: string;
+  /** Force inlining `bundleJs` even if the sketch does not mention `AntCanvas`. */
+  includeCanvas?: boolean;
+}
+
+export interface ImperativeOptions extends RenderOptions {
+  title?: string;
+  subtitle?: string;
+  unit?: string;
+  xunit?: string;
+  x?: string;
+  y?: string;
+  palette?: string;
+  direction?: "lr" | "tb";
+  frontier?: VizSpec["frontier"];
+  target?: number;
+  stacked?: boolean;
+  smooth?: boolean;
+  databars?: boolean;
+  heatmap?: boolean;
+  note?: string;
+  footer?: string;
+  data?: Array<Record<string, unknown>> | Array<Array<unknown>>;
+  columns?: string[];
+  rows?: Array<Array<unknown>>;
+  labels?: Array<string | number>;
+  values?: Array<number | string>;
+  datasets?: Array<{ label?: string; data?: Array<number | string> }>;
+  source?: string;
+}
+export type ImperativeChartHelper = {
+  (target: HTMLElement | string, cfg: ImperativeOptions): HTMLElement | null;
+  (cfg: ImperativeOptions): string;
+};
 export declare const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, unknown>;
+export declare const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }>;
+export declare const SCRATCHPAD_KIT_CSS: string;
+export type FlowGraph = NonNullable<VizSpec["flowGraph"]>;
 export declare function parseViz(source: string): VizSpec;
+export declare function parseFlowGraph(bodyLines: string[], defaultDir?: "lr" | "tb"): FlowGraph;
 export declare function validateViz(source: string): ValidationResult;
+export declare function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationResult;
+export declare function normalizeScratchpadSvg(rawSvg: string): string;
+export declare function patchScratchpadContent(source: string, edits: ScratchpadEdit[]): ScratchpadPatchResult;
+export declare function buildScratchpadHtml(spec: ScratchpadSpec, opts?: ScratchpadBuildOptions): string;
 export declare function renderCanvas(source: string, opts?: RenderOptions & { throwOnError?: boolean }): string;
 export declare const renderViz: typeof renderCanvas;
 export declare function renderStreamingSkeleton(partialSource: string): string;
@@ -207,5 +300,19 @@ export declare function themeToCssVars(theme: ResolvedTheme): string;
 export declare function contrastRatio(hexA: string, hexB: string): number;
 export declare function contrastingInk(fillHex: string): string;
 export declare function deriveSeriesFromAccent(accentHex: string, isDark: boolean): string[];
+export declare function registerRenderer(type: string, fn: unknown): void;
+export declare function getRenderer(type: string): unknown;
+export declare function listRenderers(): string[];
+export declare const bar: ImperativeChartHelper;
+export declare const column: ImperativeChartHelper;
+export declare const line: ImperativeChartHelper;
+export declare const area: ImperativeChartHelper;
+export declare const scatter: ImperativeChartHelper;
+export declare const donut: ImperativeChartHelper;
+export declare const stack: ImperativeChartHelper;
+export declare const kpi: ImperativeChartHelper;
+export declare const table: ImperativeChartHelper;
+export declare const flow: ImperativeChartHelper;
+export declare function renderChart(targetOrCfg: HTMLElement | string | (ImperativeOptions & { type?: string }), maybeCfg?: ImperativeOptions & { type?: string }): HTMLElement | string | null;
 export declare const AntCanvas: Record<string, unknown>;
 export default AntCanvas;

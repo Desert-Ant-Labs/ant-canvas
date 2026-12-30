@@ -657,3 +657,80 @@
   background: #f2f3ef;
   color: #121518;
 }
+
+/* Flow / Architecture Diagram */
+.av-flow-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.av-flow-node {
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+
+.av-flow-node:focus {
+  outline: none;
+}
+
+.av-flow-node:focus-visible .av-flow-shape {
+  stroke: var(--av-accent);
+  stroke-width: 2;
+}
+
+.av-flow-shape {
+  transition: filter 140ms ease, stroke-width 140ms ease;
+}
+
+.av-flow-node:hover .av-flow-shape {
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.08));
+}
+
+.av-flow-label {
+  font-family: var(--av-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.av-flow-sub {
+  font-family: var(--av-mono);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+
+.av-flow-edge {
+  transition: opacity 140ms ease;
+}
+
+.av-flow-path {
+  transition: stroke 140ms ease, stroke-width 140ms ease;
+}
+
+.av-flow-edge-label {
+  font-family: var(--av-font);
+  font-size: 10.5px;
+  font-weight: 500;
+  fill: var(--av-muted);
+  pointer-events: none;
+}
+
+.av-flow-group-title {
+  font-family: var(--av-font);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  fill: var(--av-muted);
+}
+
+.av-card.is-flow-hover .av-flow-node:not(.is-related),
+.av-card.is-flow-hover .av-flow-edge:not(.is-related) {
+  opacity: 0.28;
+}
+
+.av-card.is-flow-hover .av-flow-edge.is-related .av-flow-path {
+  stroke: var(--av-accent);
+  stroke-width: 1.9;
+}

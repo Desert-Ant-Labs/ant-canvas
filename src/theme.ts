@@ -294,7 +294,7 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
   const base = THEME_PRESETS[baseKey];
 
   const bg = merged.bg || base.bg;
-  const isDark = merged.bg ? luminance(bg) < 0.28 : base.isDark;
+  const isDark = merged.bg && parseHex(bg) ? luminance(bg) < 0.28 : base.isDark;
   const paletteName: ChartPaletteName = merged.palette && merged.palette in CHART_PALETTES ? merged.palette : "editorial";
   const paletteSeries = isDark ? CHART_PALETTES[paletteName].dark : CHART_PALETTES[paletteName].light;
   const accent = merged.accent || base.accent;

@@ -42,8 +42,16 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       `</div>`
     : "";
 
+  const SORT_IND_SVG =
+    `<span class="av-sort-ind" aria-hidden="true">` +
+      `<svg class="av-sort-svg" width="9" height="11" viewBox="0 0 10 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">` +
+        `<path class="av-sort-up" d="M2.2 4.6L5 1.8l2.8 2.8"/>` +
+        `<path class="av-sort-down" d="M2.2 7.4L5 10.2l2.8-2.8"/>` +
+      `</svg>` +
+    `</span>`;
+
   const thFirst = sortable
-    ? `<th class="av-th is-sortable" data-av-sort-col="0" data-av-sort-type="text" scope="col"><button class="av-sort-btn" type="button"><span>${esc(spec.rowHeader)}</span><span class="av-sort-ind" aria-hidden="true"></span></button></th>`
+    ? `<th class="av-th is-sortable" data-av-sort-col="0" data-av-sort-type="text" scope="col"><button class="av-sort-btn" type="button"><span>${esc(spec.rowHeader)}</span>${SORT_IND_SVG}</button></th>`
     : `<th class="av-th" scope="col">${esc(spec.rowHeader)}</th>`;
 
   const thRest = spec.headers
@@ -54,7 +62,7 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       if (!sortable) {
         return `<th class="av-th${alignCls}" scope="col">${esc(h)}</th>`;
       }
-      return `<th class="av-th${alignCls} is-sortable" data-av-sort-col="${idx + 1}" data-av-sort-type="${sortType}" scope="col"><button class="av-sort-btn" type="button"><span>${esc(h)}</span><span class="av-sort-ind" aria-hidden="true"></span></button></th>`;
+      return `<th class="av-th${alignCls} is-sortable" data-av-sort-col="${idx + 1}" data-av-sort-type="${sortType}" scope="col"><button class="av-sort-btn" type="button"><span>${esc(h)}</span>${SORT_IND_SVG}</button></th>`;
     })
     .join("");
 

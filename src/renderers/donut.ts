@@ -109,16 +109,17 @@ function renderDonutChart(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
 }
 
 function renderStackedShare(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
+  const W = opts?.width && opts.width > 0 ? Math.max(270, Math.min(760, Math.round(opts.width))) : opts?.compact ? 540 : 720;
+  const narrow = W < 440;
   const maxLabelW = Math.min(
-    210,
-    Math.max(96, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 16))
+    narrow ? Math.round(W * 0.36) : 210,
+    Math.max(narrow ? 68 : 96, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 16))
   );
-  const W = 720;
   const padL = maxLabelW;
-  const padR = 16;
+  const padR = narrow ? 10 : 16;
   const padT = 8;
   const padB = 10;
-  const plotW = Math.max(240, W - padL - padR);
+  const plotW = Math.max(120, W - padL - padR);
   const barH = 26;
   const rowGap = 14;
   const H = padT + spec.rows.length * (barH + rowGap) - rowGap + padB;

@@ -80,13 +80,13 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
   });
 
   const compact = Boolean(opts?.compact);
-  const tickW = Math.max(40, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
-  const showDirectLabels = !compact && nSeries <= 5 && nRows >= 2;
+  const W = opts?.width && opts.width > 0 ? Math.max(270, Math.min(760, Math.round(opts.width))) : compact ? 540 : 720;
+  const tickW = Math.max(38, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
+  const showDirectLabels = !compact && W >= 480 && nSeries <= 5 && nRows >= 2;
   const rightLabelW = showDirectLabels
     ? Math.min(168, Math.max(54, ...spec.headers.map((h) => estimateTextWidth(h, 11.5) + 22)))
     : 14;
 
-  const W = compact ? 540 : 720;
   const padL = tickW;
   const padR = rightLabelW;
   const padT = 18;
@@ -129,12 +129,16 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
     );
   }
 
-  // X-axis ticks (auto-decimate so labels never collide)
+  // X-axis ticks (auto-decimate so labels never collide, including near the final tick)
   const maxXTicks = Math.max(2, Math.min(nRows, Math.floor(plotW / 72)));
   const step = Math.max(1, Math.ceil((nRows - 1) / Math.max(1, maxXTicks - 1)));
   const xTickIndices = new Set<number>();
-  for (let i = 0; i < nRows; i += step) xTickIndices.add(i);
-  if (nRows > 1) xTickIndices.add(nRows - 1);
+  const lastIdx = nRows - 1;
+  if (nRows > 0) xTickIndices.add(0);
+  for (let i = 0; i < lastIdx; i += step) {
+    if (i === 0 || lastIdx - i >= Math.ceil(step * 0.75)) xTickIndices.add(i);
+  }
+  if (nRows > 1) xTickIndices.add(lastIdx);
   for (const i of [...xTickIndices].sort((a, b) => a - b)) {
     const x = xOf(i);
     const anchor = i === 0 ? "start" : i === nRows - 1 ? "end" : "middle";

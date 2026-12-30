@@ -122,9 +122,46 @@ writeFileSync(resolve(DIST, "ant-canvas.bundle.js"), bundleJs, "utf8");
 
 // 5. Emit lightweight TypeScript declaration file
 const dts = readFileSync(resolve(SRC, "types.ts"), "utf8") + `
+export interface ImperativeOptions extends RenderOptions {
+  title?: string;
+  subtitle?: string;
+  unit?: string;
+  xunit?: string;
+  x?: string;
+  y?: string;
+  palette?: string;
+  direction?: "lr" | "tb";
+  frontier?: VizSpec["frontier"];
+  target?: number;
+  stacked?: boolean;
+  smooth?: boolean;
+  databars?: boolean;
+  heatmap?: boolean;
+  note?: string;
+  footer?: string;
+  data?: Array<Record<string, unknown>> | Array<Array<unknown>>;
+  columns?: string[];
+  rows?: Array<Array<unknown>>;
+  labels?: Array<string | number>;
+  values?: Array<number | string>;
+  datasets?: Array<{ label?: string; data?: Array<number | string> }>;
+  source?: string;
+}
+export type ImperativeChartHelper = {
+  (target: HTMLElement | string, cfg: ImperativeOptions): HTMLElement | null;
+  (cfg: ImperativeOptions): string;
+};
 export declare const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, unknown>;
+export declare const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }>;
+export declare const SCRATCHPAD_KIT_CSS: string;
+export type FlowGraph = NonNullable<VizSpec["flowGraph"]>;
 export declare function parseViz(source: string): VizSpec;
+export declare function parseFlowGraph(bodyLines: string[], defaultDir?: "lr" | "tb"): FlowGraph;
 export declare function validateViz(source: string): ValidationResult;
+export declare function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationResult;
+export declare function normalizeScratchpadSvg(rawSvg: string): string;
+export declare function patchScratchpadContent(source: string, edits: ScratchpadEdit[]): ScratchpadPatchResult;
+export declare function buildScratchpadHtml(spec: ScratchpadSpec, opts?: ScratchpadBuildOptions): string;
 export declare function renderCanvas(source: string, opts?: RenderOptions & { throwOnError?: boolean }): string;
 export declare const renderViz: typeof renderCanvas;
 export declare function renderStreamingSkeleton(partialSource: string): string;
@@ -139,6 +176,20 @@ export declare function themeToCssVars(theme: ResolvedTheme): string;
 export declare function contrastRatio(hexA: string, hexB: string): number;
 export declare function contrastingInk(fillHex: string): string;
 export declare function deriveSeriesFromAccent(accentHex: string, isDark: boolean): string[];
+export declare function registerRenderer(type: string, fn: unknown): void;
+export declare function getRenderer(type: string): unknown;
+export declare function listRenderers(): string[];
+export declare const bar: ImperativeChartHelper;
+export declare const column: ImperativeChartHelper;
+export declare const line: ImperativeChartHelper;
+export declare const area: ImperativeChartHelper;
+export declare const scatter: ImperativeChartHelper;
+export declare const donut: ImperativeChartHelper;
+export declare const stack: ImperativeChartHelper;
+export declare const kpi: ImperativeChartHelper;
+export declare const table: ImperativeChartHelper;
+export declare const flow: ImperativeChartHelper;
+export declare function renderChart(targetOrCfg: HTMLElement | string | (ImperativeOptions & { type?: string }), maybeCfg?: ImperativeOptions & { type?: string }): HTMLElement | string | null;
 export declare const AntCanvas: Record<string, unknown>;
 export default AntCanvas;
 `;
@@ -171,12 +222,12 @@ for (const f of files) {
 }
 const bundleGz = gzipSync(readFileSync(resolve(DIST, "ant-canvas.bundle.js")), { level: 9 }).length;
 const rtGz = gzipSync(readFileSync(resolve(DIST, "ant-canvas.runtime.iife.js")), { level: 9 }).length;
-if (bundleGz > 38 * 1024) {
-  console.error(`ERROR: ant-canvas.bundle.js exceeds 38KB gzip budget (${(bundleGz / 1024).toFixed(1)}KB)`);
+if (bundleGz > 50 * 1024) {
+  console.error(`ERROR: ant-canvas.bundle.js exceeds 50KB gzip budget (${(bundleGz / 1024).toFixed(1)}KB)`);
   process.exit(1);
 }
-if (rtGz > 6 * 1024) {
-  console.error(`ERROR: ant-canvas.runtime.iife.js exceeds 6KB gzip budget (${(rtGz / 1024).toFixed(1)}KB)`);
+if (rtGz > 6.5 * 1024) {
+  console.error(`ERROR: ant-canvas.runtime.iife.js exceeds 6.5KB gzip budget (${(rtGz / 1024).toFixed(1)}KB)`);
   process.exit(1);
 }
-console.log(`PASS: Full bundle ${(bundleGz / 1024).toFixed(1)}KB gzip (budget 38KB), standalone report runtime ${(rtGz / 1024).toFixed(1)}KB gzip (budget 6KB).\n`);
+console.log(`PASS: Full bundle ${(bundleGz / 1024).toFixed(1)}KB gzip (budget 50KB), standalone report runtime ${(rtGz / 1024).toFixed(1)}KB gzip (budget 6.5KB).\n`);

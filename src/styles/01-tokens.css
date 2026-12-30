@@ -27,6 +27,7 @@
 }
 
 .av-card {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -88,6 +89,32 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+.av-head--floating {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 6;
+  margin: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--av-surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.av-head--floating .av-toolbar {
+  margin: 0;
+}
+
+.av-card.av-type-table:has(> .av-head--floating) .av-table-scroll {
+  border-top: none;
+  border-radius: calc(var(--av-radius) - 1px);
+}
+
+.av-card.av-type-table:has(> .av-head--floating) .av-table-bar {
+  padding-right: 76px;
 }
 
 .av-head-copy {

@@ -189,25 +189,62 @@ public enum AntCanvasKit {
         return body.joined(separator: "\n")
     }
 
+    #if canImport(JavaScriptCore)
+    private static let jsLock = NSLock()
+    private static nonisolated(unsafe) var sharedVM: JSVirtualMachine?
+    private static nonisolated(unsafe) var sharedContext: JSContext?
+
+    private static func withJSContext<T>(_ body: (JSContext, () -> String?) throws -> T) throws -> T {
+        jsLock.lock()
+        defer { jsLock.unlock() }
+        if sharedContext == nil {
+            guard !iifeJS.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.iife.js") }
+            guard let vm = JSVirtualMachine(), let ctx = JSContext(virtualMachine: vm) else {
+                throw AntCanvasError.runtimeUnavailable
+            }
+            var initErr: String?
+            ctx.exceptionHandler = { _, exc in initErr = exc?.toString() }
+            ctx.evaluateScript("var globalThis = this;")
+            ctx.evaluateScript(iifeJS)
+            if let initErr { throw AntCanvasError.evaluationFailed(initErr) }
+            sharedVM = vm
+            sharedContext = ctx
+        }
+        guard let ctx = sharedContext else { throw AntCanvasError.runtimeUnavailable }
+        var callErr: String?
+        ctx.exceptionHandler = { _, exc in callErr = exc?.toString() }
+        defer { ctx.exceptionHandler = nil }
+        return try body(ctx, { callErr })
+    }
+    #endif
+
     /// Validates a single `canvas` / `viz` / `chart` block source string.
     public static func validate(_ source: String) -> [AntCanvasValidationIssue] {
         #if canImport(JavaScriptCore)
-        guard !iifeJS.isEmpty, let ctx = JSContext() else { return [] }
-        ctx.evaluateScript("var globalThis = this;")
-        ctx.evaluateScript(iifeJS)
-        guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("validateViz"),
-              let res = fn.call(withArguments: [source])
-        else { return [] }
-        guard !(res.objectForKeyedSubscript("valid")?.toBool() ?? true) else { return [] }
-        guard let rawIssues = res.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]] else {
-            return [AntCanvasValidationIssue(line: 1, severity: "error", message: "Invalid canvas block.")]
-        }
-        return rawIssues.map { item in
-            AntCanvasValidationIssue(
-                line: (item["line"] as? Int) ?? 1,
-                severity: (item["severity"] as? String) ?? "error",
-                message: (item["message"] as? String) ?? "Invalid canvas block."
-            )
+        do {
+            return try withJSContext { ctx, jsErr in
+                guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("validateViz"),
+                      let res = fn.call(withArguments: [source])
+                else {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: jsErr() ?? "Validation engine unavailable.")]
+                }
+                if let err = jsErr() {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: err)]
+                }
+                guard !(res.objectForKeyedSubscript("valid")?.toBool() ?? true) else { return [] }
+                guard let rawIssues = res.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]] else {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: "Invalid canvas block.")]
+                }
+                return rawIssues.map { item in
+                    AntCanvasValidationIssue(
+                        line: (item["line"] as? Int) ?? 1,
+                        severity: (item["severity"] as? String) ?? "error",
+                        message: (item["message"] as? String) ?? "Invalid canvas block."
+                    )
+                }
+            }
+        } catch {
+            return [AntCanvasValidationIssue(line: 1, severity: "error", message: error.localizedDescription)]
         }
         #else
         return []
@@ -226,38 +263,33 @@ public enum AntCanvasKit {
         guard !runtimeJS.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.runtime.iife.js") }
 
         #if canImport(JavaScriptCore)
-        guard let ctx = JSContext() else { throw AntCanvasError.runtimeUnavailable }
-        var jsErr: String?
-        ctx.exceptionHandler = { _, exc in jsErr = exc?.toString() }
-        ctx.evaluateScript("var globalThis = this;")
-        ctx.evaluateScript(iifeJS)
-        if let jsErr { throw AntCanvasError.evaluationFailed(jsErr) }
+        return try withJSContext { ctx, jsErr in
+            var cascadeObjs: [[String: Any]] = []
+            for layer in themeCascade {
+                if let dict = encodeDict(layer) { cascadeObjs.append(dict) }
+            }
+            if let theme, let dict = encodeDict(theme) {
+                cascadeObjs.append(dict)
+            }
 
-        var cascadeObjs: [[String: Any]] = []
-        for layer in themeCascade {
-            if let dict = encodeDict(layer) { cascadeObjs.append(dict) }
+            let opts: [String: Any] = [
+                "cssText": css,
+                "runtimeJs": runtimeJS,
+                "themeCascade": cascadeObjs,
+                "standalone": true,
+            ]
+            guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("compileDocument"),
+                  let out = fn.call(withArguments: [markdown, opts])
+            else {
+                throw AntCanvasError.evaluationFailed(jsErr() ?? "compileDocument unavailable")
+            }
+            if let err = jsErr() { throw AntCanvasError.evaluationFailed(err) }
+            let html = out.toString() ?? ""
+            guard html.hasPrefix("<!doctype html>") else {
+                throw AntCanvasError.evaluationFailed("Unexpected HTML output")
+            }
+            return html
         }
-        if let theme, let dict = encodeDict(theme) {
-            cascadeObjs.append(dict)
-        }
-
-        let opts: [String: Any] = [
-            "cssText": css,
-            "runtimeJs": runtimeJS,
-            "themeCascade": cascadeObjs,
-            "standalone": true,
-        ]
-        guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("compileDocument"),
-              let out = fn.call(withArguments: [markdown, opts])
-        else {
-            throw AntCanvasError.evaluationFailed(jsErr ?? "compileDocument unavailable")
-        }
-        if let jsErr { throw AntCanvasError.evaluationFailed(jsErr) }
-        let html = out.toString() ?? ""
-        guard html.hasPrefix("<!doctype html>") else {
-            throw AntCanvasError.evaluationFailed("Unexpected HTML output")
-        }
-        return html
         #else
         throw AntCanvasError.runtimeUnavailable
         #endif
@@ -281,7 +313,7 @@ public enum AntCanvasKit {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="\(isDark ? "dark" : "light")">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:;">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; worker-src 'none';">
         <style>
         html, body { margin: 0; padding: 0; background: \(bg); overflow: hidden; }
         #av-host > .av-card { margin: 0; }
@@ -295,19 +327,31 @@ public enum AntCanvasKit {
           var host = document.getElementById("av-host");
           var src = \(blockJSON);
           var theme = \(themeJSON);
-          if (window.AntCanvas && host) {
-            window.AntCanvas.mountCanvas(host, src, theme ? { theme: theme } : {});
+          var lastW = 0;
+          function mountForWidth() {
+            if (!window.AntCanvas || !host) return;
+            var cw = Math.round(host.clientWidth || document.documentElement.clientWidth || 0);
+            var targetW = cw > 120 ? Math.max(270, Math.min(760, cw - 36)) : 0;
+            if (lastW > 0 && Math.abs(targetW - lastW) < 24) return;
+            lastW = targetW;
+            var opts = theme ? { theme: theme } : {};
+            if (targetW > 0) opts.width = targetW;
+            window.AntCanvas.mountCanvas(host, src, opts);
           }
+          mountForWidth();
           var lastH = 0;
           function reportHeight() {
-            var h = Math.ceil(document.documentElement.scrollHeight || host.offsetHeight || 120);
-            if (h !== lastH && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.antCanvas) {
+            var h = Math.ceil(host ? host.getBoundingClientRect().height : (document.documentElement.scrollHeight || 120));
+            if (h > 0 && h !== lastH && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.antCanvas) {
               lastH = h;
               window.webkit.messageHandlers.antCanvas.postMessage({ action: "resize", height: h });
             }
           }
           if (typeof ResizeObserver !== "undefined" && host) {
-            new ResizeObserver(reportHeight).observe(host);
+            new ResizeObserver(function() {
+              mountForWidth();
+              reportHeight();
+            }).observe(host);
           }
           window.addEventListener("load", reportHeight);
           setTimeout(reportHeight, 40);
@@ -318,6 +362,91 @@ public enum AntCanvasKit {
         </html>
         """
     }
+
+    /// Validates a Scratchpad payload (`html`, `svg`, or `canvas`) before saving or rendering.
+    public static func validateScratchpad(kind: String, content: String, title: String? = nil) -> [AntCanvasValidationIssue] {
+        #if canImport(JavaScriptCore)
+        do {
+            return try withJSContext { ctx, jsErr in
+                guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("validateScratchpad") else {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: "Scratchpad validator unavailable.")]
+                }
+                var spec: [String: Any] = ["kind": kind, "content": content]
+                if let title { spec["title"] = title }
+                guard let res = fn.call(withArguments: [spec]) else {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: jsErr() ?? "Scratchpad validation failed.")]
+                }
+                if let err = jsErr() {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: err)]
+                }
+                guard !(res.objectForKeyedSubscript("valid")?.toBool() ?? true) else { return [] }
+                guard let rawIssues = res.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]] else {
+                    return [AntCanvasValidationIssue(line: 1, severity: "error", message: "Invalid scratchpad content.")]
+                }
+                return rawIssues.map { item in
+                    AntCanvasValidationIssue(
+                        line: (item["line"] as? Int) ?? 1,
+                        severity: (item["severity"] as? String) ?? "error",
+                        message: (item["message"] as? String) ?? "Invalid scratchpad content."
+                    )
+                }
+            }
+        } catch {
+            return [AntCanvasValidationIssue(line: 1, severity: "error", message: error.localizedDescription)]
+        }
+        #else
+        return []
+        #endif
+    }
+
+    /// Compiles a Scratchpad (`html`, `svg`, or `canvas`) into a strict-CSP offline HTML document
+    /// with preloaded `--av-*` design kit, `window.AntSketch`, and live theme/PNG/error `postMessage` bridge.
+    public static func buildScratchpadHTML(
+        kind: String,
+        content: String,
+        title: String? = nil,
+        theme: AntCanvasTheme? = nil,
+        includeCanvas: Bool = false
+    ) throws -> String {
+        guard !iifeJS.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.iife.js") }
+        #if canImport(JavaScriptCore)
+        return try withJSContext { ctx, jsErr in
+            guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("buildScratchpadHtml") else {
+                throw AntCanvasError.evaluationFailed("buildScratchpadHtml unavailable")
+            }
+            var spec: [String: Any] = ["kind": kind, "content": content]
+            if let title { spec["title"] = title }
+            let needsCanvas = includeCanvas || kind == "canvas" || content.contains("AntCanvas")
+            var opts: [String: Any] = [
+                "includeCanvas": includeCanvas,
+            ]
+            if needsCanvas {
+                opts["bundleJs"] = bundleJS
+            }
+            if let theme, let dict = encodeDict(theme) {
+                opts["theme"] = dict
+                opts["preferDark"] = (theme.preset == "dark")
+            }
+            guard let out = fn.call(withArguments: [spec, opts]) else {
+                throw AntCanvasError.evaluationFailed(jsErr() ?? "buildScratchpadHtml returned nil")
+            }
+            if let err = jsErr() { throw AntCanvasError.evaluationFailed(err) }
+            return out.toString() ?? ""
+        }
+        #else
+        throw AntCanvasError.runtimeUnavailable
+        #endif
+    }
+
+    #if canImport(JavaScriptCore)
+    /// Test helper: triggers a JS exception inside `withJSContext` to verify zero SE-0176 exclusivity conflicts.
+    internal static func _triggerJSExceptionForTesting() -> String? {
+        (try? withJSContext { ctx, jsErr -> String? in
+            _ = ctx.evaluateScript("throw new Error('synthetic-js-exc');")
+            return jsErr()
+        }) ?? nil
+    }
+    #endif
 
     /// Injects the offline `ant-canvas` bundle into any standalone HTML artifact that references
     /// `ant-canvas.bundle.js` (or `ant-canvas.js`), so artifacts render offline inside WKWebView.

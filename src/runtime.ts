@@ -131,6 +131,10 @@ function serializeStandaloneSvg(card: HTMLElement): { svgText: string; width: nu
     .av-frontier { stroke: ${accent}; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.7; }
     .av-leader { stroke: ${muted}; stroke-width: 0.9; opacity: 0.65; }
     .av-donut-total { font-size: 20px; font-weight: 700; fill: ${ink}; }
+    .av-flow-label { font-size: 12.5px; font-weight: 600; }
+    .av-flow-sub { font-size: 10.5px; font-family: ${mono}; }
+    .av-flow-edge-label { font-size: 10.5px; font-weight: 500; fill: ${muted}; }
+    .av-flow-group-title { font-size: 10px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; fill: ${muted}; }
     .av-hit { opacity: 0; }
   `;
   clone.insertBefore(styleEl, clone.firstChild);
@@ -700,6 +704,38 @@ export function hydrateCard(card: HTMLElement): void {
           if (emptyRow) tbody.appendChild(emptyRow);
         }
       });
+    });
+  }
+
+  // Interactive flow node highlighting: hover/focus illuminates connected edges & neighbors
+  const flowNodes = card.querySelectorAll<SVGGElement>("[data-av-flow-node]");
+  if (flowNodes.length > 0) {
+    const flowEdges = Array.from(card.querySelectorAll<SVGGElement>("[data-av-flow-edge]"));
+    const setActive = (nodeId: string | null) => {
+      if (!nodeId) {
+        card.classList.remove("is-flow-hover");
+        flowNodes.forEach((n) => n.classList.remove("is-related"));
+        flowEdges.forEach((e) => e.classList.remove("is-related"));
+        return;
+      }
+      const relatedNodes = new Set<string>([nodeId]);
+      flowEdges.forEach((e) => {
+        const hit = e.dataset.from === nodeId || e.dataset.to === nodeId;
+        e.classList.toggle("is-related", hit);
+        if (hit) {
+          if (e.dataset.from) relatedNodes.add(e.dataset.from);
+          if (e.dataset.to) relatedNodes.add(e.dataset.to);
+        }
+      });
+      flowNodes.forEach((n) => n.classList.toggle("is-related", relatedNodes.has(n.dataset.avFlowNode || "")));
+      card.classList.add("is-flow-hover");
+    };
+    flowNodes.forEach((n) => {
+      const id = n.dataset.avFlowNode || "";
+      n.addEventListener("pointerenter", () => setActive(id));
+      n.addEventListener("pointerleave", () => setActive(null));
+      n.addEventListener("focus", () => setActive(id));
+      n.addEventListener("blur", () => setActive(null));
     });
   }
 }
