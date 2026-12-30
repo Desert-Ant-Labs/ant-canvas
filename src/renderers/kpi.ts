@@ -72,15 +72,17 @@ export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
 
       return (
         `<div class="av-kpi-tile">` +
-          `<div class="av-kpi-top">` +
-            `<span class="av-kpi-label">${esc(row.label)}</span>` +
-            deltaBadge +
-          `</div>` +
+          `<div class="av-kpi-label">${esc(row.label)}</div>` +
           `<div class="av-kpi-mid">` +
             `<div class="av-kpi-val">${esc(valCell?.text || "")}</div>` +
             sparkHtml +
           `</div>` +
-          (extraSub ? `<div class="av-kpi-sub">${esc(extraSub)}</div>` : "") +
+          (deltaBadge || extraSub
+            ? `<div class="av-kpi-foot">` +
+                deltaBadge +
+                (extraSub ? `<span class="av-kpi-sub">${esc(extraSub)}</span>` : "") +
+              `</div>`
+            : "") +
         `</div>`
       );
     })

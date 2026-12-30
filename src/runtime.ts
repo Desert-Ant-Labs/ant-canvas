@@ -273,8 +273,8 @@ function renderTableOrKpiToPngBlob(card: HTMLElement): Promise<Blob | null> {
     // KPI tiles snapshot
     const tiles = Array.from(card.querySelectorAll<HTMLElement>(".av-kpi-tile"));
     if (!tiles.length) return resolve(null);
-    const tileW = 190;
-    const tileH = 92;
+    const tileW = 212;
+    const tileH = 98;
     const gap = 12;
     const cols = Math.min(4, tiles.length);
     const gridRows = Math.ceil(tiles.length / cols);
@@ -322,21 +322,15 @@ function renderTableOrKpiToPngBlob(card: HTMLElement): Promise<Blob | null> {
 
       ctx.fillStyle = muted;
       ctx.font = `500 11.5px ${font}`;
-      ctx.fillText(lbl, tx + 14, ty + 24);
-      if (delta) {
-        ctx.fillStyle = accent;
-        ctx.font = `600 11px ${mono}`;
-        ctx.textAlign = "right";
-        ctx.fillText(delta, tx + tileW - 14, ty + 24);
-        ctx.textAlign = "left";
-      }
+      ctx.fillText(lbl.slice(0, 30), tx + 14, ty + 24);
       ctx.fillStyle = ink;
       ctx.font = `700 22px ${mono}`;
-      ctx.fillText(val, tx + 14, ty + 56);
-      if (ksub) {
-        ctx.fillStyle = muted;
-        ctx.font = `400 11px ${font}`;
-        ctx.fillText(ksub, tx + 14, ty + 76);
+      ctx.fillText(val, tx + 14, ty + 55);
+      const footText = [delta, ksub].filter(Boolean).join("  ");
+      if (footText) {
+        ctx.fillStyle = delta ? accent : muted;
+        ctx.font = `${delta ? "600" : "400"} 11px ${delta ? mono : font}`;
+        ctx.fillText(footText.slice(0, 30), tx + 14, ty + 78);
       }
     });
     canvas.toBlob((b) => resolve(b), "image/png");

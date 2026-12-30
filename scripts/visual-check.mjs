@@ -331,6 +331,30 @@ try {
   if (r.legPressed !== "true") throw new Error("Legend toggle failed");
   if (r.themeAfter !== "dark") throw new Error(`Theme toggle failed: ${r.themeAfter}`);
 
+  // True 390px mobile viewport emulation check (avoids macOS Chromium min-window-width clamping)
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 1500,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const mobRes = await send("Runtime.evaluate", {
+    returnByValue: true,
+    expression: `({
+      innerWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      shellWidth: Math.round(document.querySelector(".av-doc-shell").getBoundingClientRect().width),
+      kpiCols: getComputedStyle(document.querySelector(".av-kpi-grid")).gridTemplateColumns.split(" ").length
+    })`,
+  });
+  const mob = mobRes.result.value;
+  console.log("Mobile 390px metrics:", JSON.stringify(mob));
+  if (mob.scrollWidth > 390) throw new Error(`Mobile 390px horizontal overflow: scrollWidth=${mob.scrollWidth}`);
+  if (mob.kpiCols !== 1) throw new Error(`Expected 1-column KPI layout on 390px mobile, got ${mob.kpiCols}`);
+  const mobShot = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(resolve(OUT_DIR, "paper-narrow-390.png"), Buffer.from(mobShot.data, "base64"));
+
   ws.close();
   console.log("PASS: Real Chrome visual + DOM interaction suite passed with 0 console errors.");
 } finally {
