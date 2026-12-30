@@ -46,7 +46,7 @@ const CURRENCY_RE = /^[€$£¥₹₩CHF\s]+/i;
  */
 export function parseNumericCell(raw: string): NumericParse {
   const s = String(raw ?? "").trim();
-  if (!s || /^(-|—|–|n\/a|na|null|none|\?)$/i.test(s)) {
+  if (!s || /^(-|\u2014|\u2013|n\/a|na|null|none|\?)$/i.test(s)) {
     return { value: null, prefix: "", suffix: "", isPercent: false, isCurrency: false };
   }
 
