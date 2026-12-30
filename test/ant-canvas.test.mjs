@@ -319,4 +319,9 @@ US | 58 | 42
   assert.equal(strictRes.valid, false);
   const renderedFallback = renderCanvas(textOnlyBar);
   assert.ok(renderedFallback.includes('data-av-type="table"'), "renderCanvas should degrade gracefully to a table");
+
+  // 4. Currency code `unit: EUR` formats compact ticks cleanly as €100K instead of 100,000EUR
+  const eurChart = renderCanvas(`type: bar\nunit: EUR\n| Region | Q4 |\n| --- | --- |\n| EMEA | 342000 |\n| US | 318000 |`);
+  assert.ok(eurChart.includes("€100K") || eurChart.includes("€200K"), "EUR unit should format compact euro ticks");
+  assert.ok(!eurChart.includes("0EUR"), "EUR unit should never concatenate raw 0EUR");
 });

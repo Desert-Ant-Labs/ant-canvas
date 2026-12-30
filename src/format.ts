@@ -116,25 +116,41 @@ export interface AxisScale {
   at: (v: number) => number;
 }
 
+const CURRENCY_UNIT_PREFIX: Record<string, string> = {
+  eur: "\u20ac",
+  usd: "$",
+  gbp: "\u00a3",
+  jpy: "\u00a5",
+};
+
 export function formatTickValue(v: number, unit = "", prefix = ""): string {
+  let effPrefix = prefix;
+  let effUnit = unit;
+  const lowUnit = unit.trim().toLowerCase();
+  if (!effPrefix && CURRENCY_UNIT_PREFIX[lowUnit]) {
+    effPrefix = CURRENCY_UNIT_PREFIX[lowUnit];
+    effUnit = "";
+  }
   const abs = Math.abs(v);
+  const isMagUnit = /^[kmbt%]$/i.test(effUnit.trim());
   let num: string;
   if (abs === 0) {
     num = "0";
-  } else if (abs >= 1e9) {
+  } else if (abs >= 1e9 && !isMagUnit) {
     num = `${trimZeros((v / 1e9).toFixed(abs >= 1e10 ? 0 : 1))}B`;
-  } else if (abs >= 1e6) {
+  } else if (abs >= 1e6 && !isMagUnit) {
     num = `${trimZeros((v / 1e6).toFixed(abs >= 1e7 ? 0 : 1))}M`;
-  } else if (abs >= 1e4 && !unit) {
+  } else if (abs >= 1e4 && !isMagUnit) {
     num = `${trimZeros((v / 1e3).toFixed(abs >= 1e5 ? 0 : 1))}K`;
   } else if (Number.isInteger(cleanFloat(v))) {
     num = Math.round(v).toLocaleString("en-US");
   } else {
     num = trimZeros(v.toFixed(abs < 1 ? 2 : 1));
   }
-  const sign = v < 0 && prefix ? "-" : "";
-  const unsignedNum = v < 0 && prefix ? num.replace(/^-/, "") : num;
-  return `${sign}${prefix}${unsignedNum}${unit}`;
+  const sign = v < 0 && effPrefix ? "-" : "";
+  const unsignedNum = v < 0 && effPrefix ? num.replace(/^-/, "") : num;
+  const unitSep = effUnit && /^[a-zA-Z]{3,}$/.test(effUnit) ? " " : "";
+  return `${sign}${effPrefix}${unsignedNum}${unitSep}${effUnit}`;
 }
 
 export function trimZeros(s: string): string {
