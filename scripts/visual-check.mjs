@@ -310,16 +310,23 @@ try {
       const legPressed = legBtn.getAttribute("aria-pressed");
       legBtn.click();
 
-      // Test dark/light theme toggle button updates BOTH document and cards
+      // Test header overflow menu -> dark/light theme toggle updates BOTH document and cards
+      const menuBtn = document.getElementById("av-doc-menu-btn");
+      const menuEl = document.getElementById("av-doc-menu");
       const tBtn = document.getElementById("av-theme-toggle");
+      const hasPdfBtn = Boolean(document.getElementById("av-pdf-btn"));
+      const hasHtmlBtn = Boolean(document.getElementById("av-html-btn"));
       const cardEl = document.querySelector(".av-card.av-type-table");
       const bgBefore = cardEl ? getComputedStyle(cardEl).backgroundColor : "";
+      menuBtn.click();
+      const menuOpened = !menuEl.hidden;
       tBtn.click();
       const themeAfter = document.documentElement.dataset.avTheme;
       const bgAfter = cardEl ? getComputedStyle(cardEl).backgroundColor : "";
+      menuBtn.click();
       tBtn.click();
 
-      return { cards, hydrated, beforeCount, filteredCount, clearVisible, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, themeAfter, bgBefore, bgAfter };
+      return { cards, hydrated, beforeCount, filteredCount, clearVisible, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, menuOpened, hasPdfBtn, hasHtmlBtn, themeAfter, bgBefore, bgAfter };
     })()`,
   });
 
@@ -334,6 +341,7 @@ try {
   if (r.restoredCount !== "250 rows") throw new Error(`Filter restore failed: ${r.restoredCount}`);
   if (!(r.firstAfterDesc > r.firstAfterAsc)) throw new Error(`Numeric sort failed: desc=${r.firstAfterDesc}, asc=${r.firstAfterAsc}`);
   if (r.legPressed !== "true") throw new Error("Legend toggle failed");
+  if (!r.menuOpened || !r.hasPdfBtn || !r.hasHtmlBtn) throw new Error("Header overflow menu missing actions");
   if (r.themeAfter !== "dark") throw new Error(`Theme toggle failed: ${r.themeAfter}`);
   if (!r.bgBefore || r.bgBefore === r.bgAfter) throw new Error(`Theme toggle did not update card surface color: before=${r.bgBefore}, after=${r.bgAfter}`);
 

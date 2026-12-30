@@ -275,14 +275,27 @@ export function compileDocumentHtml(
     : "";
 
   const initialTheme = theme.isDark ? "dark" : "light";
-  const initialThemeLabel = initialTheme === "dark" ? "Switch to light theme" : "Switch to dark theme";
-  const sunIcon = `<svg class="av-icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>`;
-  const moonIcon = `<svg class="av-icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 10.1A5.5 5.5 0 0 1 5.9 2.8a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>`;
-  const toggleBtn =
+  const docSlug = slugify(finalTitle) || "report";
+  const dotsIcon = `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>`;
+  const sunIcon = `<svg class="av-icon-sun" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>`;
+  const moonIcon = `<svg class="av-icon-moon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 10.1A5.5 5.5 0 0 1 5.9 2.8a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>`;
+  const pdfIcon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5.2L12.5 5.8V13.5a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9 2.5v3.5h3.5"/><path d="M5.5 9.5h5M5.5 11.8h3.2"/></svg>`;
+  const downloadIcon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5.2 7.5 8 10.3l2.8-2.8M2.5 12.2v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
+
+  const themeMenuItem =
     opts.themeToggle !== false
-      ? `<button class="av-doc-btn av-doc-icon-btn" id="av-theme-toggle" type="button" aria-label="${initialThemeLabel}" title="${initialThemeLabel}">${sunIcon}${moonIcon}</button>`
+      ? `<button class="av-menu-item av-doc-menu-item" id="av-theme-toggle" type="button" role="menuitem">${sunIcon}${moonIcon}<span data-av-theme-label>${initialTheme === "dark" ? "Light mode" : "Dark mode"}</span></button>` +
+        `<div class="av-menu-sep" role="separator"></div>`
       : "";
-  const printBtn = `<button class="av-doc-btn" id="av-print-btn" type="button" title="Print or save PDF">Print / PDF</button>`;
+  const docActionsHtml =
+    `<div class="av-menu-wrap">` +
+      `<button class="av-icon-btn av-doc-menu-btn" id="av-doc-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Document actions" title="Document actions">${dotsIcon}</button>` +
+      `<div class="av-menu av-doc-menu" id="av-doc-menu" role="menu" hidden>` +
+        themeMenuItem +
+        `<button class="av-menu-item av-doc-menu-item" id="av-pdf-btn" type="button" role="menuitem">${pdfIcon}<span>Export PDF</span></button>` +
+        `<button class="av-menu-item av-doc-menu-item" id="av-html-btn" type="button" role="menuitem">${downloadIcon}<span>Save HTML</span></button>` +
+      `</div>` +
+    `</div>`;
 
   const lightVars = themeToCssVars(lightTheme);
   const darkVars = themeToCssVars(darkTheme);
@@ -298,23 +311,78 @@ export function compileDocumentHtml(
 (function(){
   var html = document.documentElement;
   if (window.AntCanvas && window.AntCanvas.hydrateAll) window.AntCanvas.hydrateAll(document);
+  var menuBtn = document.getElementById("av-doc-menu-btn");
+  var menu = document.getElementById("av-doc-menu");
   var tBtn = document.getElementById("av-theme-toggle");
+  var pBtn = document.getElementById("av-pdf-btn");
+  var hBtn = document.getElementById("av-html-btn");
   var themeMeta = document.querySelector('meta[name="theme-color"]');
   var lightBg = ${JSON.stringify(lightTheme.bg)};
   var darkBg = ${JSON.stringify(darkTheme.bg)};
+  var docSlug = ${JSON.stringify(docSlug)};
+  var nativeBridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.antCanvas;
+
+  function closeMenu() {
+    if (!menu || !menuBtn) return;
+    menu.hidden = true;
+    menuBtn.setAttribute("aria-expanded", "false");
+  }
+  if (menuBtn && menu) {
+    menuBtn.addEventListener("click", function(e) {
+      e.stopPropagation();
+      var open = menu.hidden;
+      menu.hidden = !open;
+      menuBtn.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", function(e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) closeMenu();
+    });
+    document.addEventListener("keydown", function(e) {
+      if (e.key === "Escape") closeMenu();
+    });
+  }
   if (tBtn) {
     tBtn.addEventListener("click", function() {
       var next = html.dataset.avTheme === "dark" ? "light" : "dark";
       html.dataset.avTheme = next;
-      var lbl = next === "dark" ? "Switch to light theme" : "Switch to dark theme";
-      tBtn.setAttribute("aria-label", lbl);
-      tBtn.title = lbl;
+      var lblEl = tBtn.querySelector("[data-av-theme-label]");
+      if (lblEl) lblEl.textContent = next === "dark" ? "Light mode" : "Dark mode";
       if (themeMeta) themeMeta.setAttribute("content", next === "dark" ? darkBg : lightBg);
       document.querySelectorAll("[data-av-root]").forEach(function(el) { el.dataset.avTheme = next; });
+      closeMenu();
     });
   }
-  var pBtn = document.getElementById("av-print-btn");
-  if (pBtn) pBtn.addEventListener("click", function() { window.print(); });
+  if (pBtn) {
+    pBtn.addEventListener("click", function() {
+      closeMenu();
+      requestAnimationFrame(function() {
+        if (nativeBridge) {
+          nativeBridge.postMessage({ action: "exportPdf", filename: docSlug + ".pdf" });
+        } else {
+          window.print();
+        }
+      });
+    });
+  }
+  if (hBtn) {
+    hBtn.addEventListener("click", function() {
+      closeMenu();
+      var raw = "<!doctype html>\\n" + html.outerHTML;
+      if (nativeBridge) {
+        nativeBridge.postMessage({ action: "saveText", text: raw, filename: docSlug + ".html", mime: "text/html" });
+        return;
+      }
+      var blob = new Blob([raw], { type: "text/html;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = docSlug + ".html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+    });
+  }
 })();
 ${closeScript}`;
 
@@ -352,7 +420,7 @@ ${inlineCss}
     <header class="av-doc-header">
       <div class="av-doc-top-row">
         <h1 class="av-doc-title">${esc(finalTitle)}</h1>
-        <div class="av-doc-actions">${toggleBtn}${printBtn}</div>
+        <div class="av-doc-actions">${docActionsHtml}</div>
       </div>
       ${subtitle ? `<p class="av-doc-subtitle">${esc(subtitle)}</p>` : ""}
       ${metaParts.length ? `<div class="av-doc-meta">${metaParts.map((m) => `<span>${esc(m)}</span>`).join('<span class="av-dot-sep">·</span>')}</div>` : ""}

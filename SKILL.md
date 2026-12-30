@@ -28,7 +28,7 @@ unit: s
 
 ## Visual types
 
-- `kpi`: 1 to 4 headline numbers with optional `Delta` and `Spark` columns (`| Metric | Value | Delta | Spark |`).
+- `kpi`: 1 to 4 headline numbers with optional `Delta`, `Note`, and `Spark` columns (`| Metric | Value | Delta | Note |`). Only add `Spark` for true sequential time series, never for categorical comparisons or single-point snapshots.
 - `bar`: horizontal bars (best for ranked comparisons and longer labels). Supports `unit`, `target`, `stacked: true`, `scale: log`.
 - `column`: vertical bars (up to 10 categories). Supports `unit`, `target`, `stacked: true`.
 - `line` / `area`: trends over time with direct end labels. Supports `smooth: true`, `points: true`, `target`, `target_label`.
