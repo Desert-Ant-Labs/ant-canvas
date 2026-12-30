@@ -87,6 +87,17 @@ export function renderScatter(spec: VizSpec, theme: ResolvedTheme, opts?: Render
 
   const frontierPts = spec.frontier ? paretoFrontier(points, spec.frontier) : [];
   const frontierIds = new Set(frontierPts.map((p) => p.id));
+  const hl = spec.highlight ? spec.highlight.toLowerCase() : "";
+  const hasSubsetHighlight =
+    !hasGroup && hl.length > 0 && points.some((p) => p.label.toLowerCase().includes(hl)) && !points.every((p) => p.label.toLowerCase().includes(hl));
+  const hasSubsetFrontier = !hasGroup && frontierIds.size > 0 && frontierIds.size < points.length;
+
+  const colorIdxFor = (pt: ScatterPoint): number => {
+    if (hasGroup) return pt.groupIdx;
+    if (hasSubsetHighlight) return pt.label.toLowerCase().includes(hl) ? 0 : 3;
+    if (hasSubsetFrontier) return frontierIds.has(pt.id) ? 0 : 3;
+    return 0;
+  };
 
   const placed = placeScatterLabels(
     points.map((p) => ({
@@ -151,11 +162,13 @@ export function renderScatter(spec: VizSpec, theme: ResolvedTheme, opts?: Render
 
   // Points
   for (const pt of points) {
+    const cIdx = colorIdxFor(pt);
     const isFront = frontierIds.has(pt.id);
-    const r = isFront || pt.groupIdx === 0 ? 5.5 : 4.5;
+    const isEmphasis = hasGroup ? (isFront || pt.groupIdx === 0) : (cIdx === 0);
+    const r = isEmphasis ? 5.5 : 4.5;
     const tip = `${pt.label} (${pt.group}) · ${spec.headers[0]}: ${pt.xText}, ${spec.headers[1]}: ${pt.yText}`;
     svg.push(
-      `<circle class="av-scatter-dot${isFront ? " is-frontier" : ""}" data-series-idx="${pt.groupIdx}" data-tip="${escAttr(tip)}" cx="${pt.px.toFixed(1)}" cy="${pt.py.toFixed(1)}" r="${r}" fill="${seriesColorVar(pt.groupIdx)}"/>`
+      `<circle class="av-scatter-dot${isFront ? " is-frontier" : ""}" data-series-idx="${cIdx}" data-tip="${escAttr(tip)}" cx="${pt.px.toFixed(1)}" cy="${pt.py.toFixed(1)}" r="${r}" fill="${seriesColorVar(cIdx)}"/>`
     );
   }
 
@@ -163,9 +176,10 @@ export function renderScatter(spec: VizSpec, theme: ResolvedTheme, opts?: Render
   for (const pt of points) {
     const pl = placed.get(pt.id);
     if (!pl) continue;
-    const isBold = frontierIds.has(pt.id) || pt.groupIdx === 0;
+    const cIdx = colorIdxFor(pt);
+    const isBold = hasGroup ? (frontierIds.has(pt.id) || pt.groupIdx === 0) : (cIdx === 0 && (hasSubsetFrontier || hasSubsetHighlight));
     svg.push(
-      `<text class="av-scatter-label${isBold ? " is-strong" : ""}" data-series-idx="${pt.groupIdx}" x="${pl.x.toFixed(1)}" y="${pl.y.toFixed(1)}" text-anchor="${pl.anchor}">${esc(pt.label)}</text>`
+      `<text class="av-scatter-label${isBold ? " is-strong" : ""}" data-series-idx="${cIdx}" x="${pl.x.toFixed(1)}" y="${pl.y.toFixed(1)}" text-anchor="${pl.anchor}">${esc(pt.label)}</text>`
     );
   }
 
