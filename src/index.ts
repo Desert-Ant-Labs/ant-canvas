@@ -70,6 +70,16 @@ export function renderCanvas(source: string, opts?: RenderOptions & { throwOnErr
     if (opts?.throwOnError) {
       throw new Error(res.issues[0]?.message || "Invalid visualization block.");
     }
+    // Graceful small-model fallback: if the data table itself is valid (for example a text-only
+    // table accidentally marked type: bar or a scatter missing Y), render a clean interactive table
+    // instead of breaking the chat view.
+    const fallbackSrc = source.replace(/^\s*(?:type|chart|kind):\s*[^\n]+/im, "type: table");
+    if (fallbackSrc !== source) {
+      const fb = validateViz(fallbackSrc);
+      if (fb.valid && fb.spec) {
+        return renderSpec(fb.spec, opts);
+      }
+    }
     const msg = res.issues.map((x) => `Line ${x.line}: ${x.message}`).join(" ");
     return `<div class="av-card"><div class="av-error">${esc(msg)}</div></div>`;
   }

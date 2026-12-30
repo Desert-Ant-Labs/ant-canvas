@@ -13,32 +13,116 @@ import type {
 const TYPE_ALIASES: Record<string, CanonicalVizType> = {
   kpi: "kpi",
   kpis: "kpi",
+  kpi_card: "kpi",
+  kpi_cards: "kpi",
   metric: "kpi",
   metrics: "kpi",
+  metrics_grid: "kpi",
+  stat: "kpi",
+  stats: "kpi",
   bar: "bar",
   bars: "bar",
   hbar: "bar",
+  bar_chart: "bar",
+  horizontal_bar: "bar",
+  grouped_bar: "bar",
+  stacked_bar: "bar",
   column: "column",
   columns: "column",
   vbar: "column",
+  column_chart: "column",
+  vertical_bar: "column",
+  stacked_column: "column",
   line: "line",
   lines: "line",
+  line_chart: "line",
   trend: "line",
+  time_series: "line",
   area: "area",
+  area_chart: "area",
   scatter: "scatter",
+  scatter_plot: "scatter",
+  bubble: "scatter",
   pareto: "scatter",
   donut: "donut",
+  donut_chart: "donut",
   pie: "donut",
+  pie_chart: "donut",
   ring: "donut",
   stack: "stack",
   stacked: "stack",
+  stacked_100: "stack",
+  percent_bar: "stack",
+  composition: "stack",
   table: "table",
+  data_table: "table",
+  sortable_table: "table",
   grid: "grid",
   dashboard: "grid",
   callout: "callout",
   note: "callout",
   summary: "callout",
+  alert: "callout",
+  insight: "callout",
+  takeaway: "callout",
 };
+
+const STACKED_TYPE_HINTS = new Set(["stacked_bar", "stacked_column"]);
+
+function stripQuotes(s: string): string {
+  const t = s.trim();
+  if (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))) {
+    return t.slice(1, -1).trim();
+  }
+  return t;
+}
+
+function normalizeTypeKey(raw: string): string {
+  return stripQuotes(raw).toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function looksLikePipeLine(trimmed: string): boolean {
+  if (trimmed.startsWith("|")) return true;
+  // Accept pipe tables without outer pipes (e.g. `Region | Q4` or `--- | ---`)
+  return trimmed.includes("|") && !trimmed.startsWith("{") && !trimmed.startsWith("[") && !/^[a-z][a-z0-9_-]*:\s/i.test(trimmed);
+}
+
+/** Convert a JSON object spec `{ type, title, data: [...] }` emitted by JSON-trained models into declarative source. */
+function jsonObjectToSource(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  try {
+    const obj = JSON.parse(trimmed);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+    const data = obj.data ?? obj.rows ?? obj.values ?? obj.items;
+    const hasKnown = Boolean(obj.type || obj.chart || obj.kind || data);
+    if (!hasKnown) return null;
+    const out: string[] = [];
+    const scalarKeys = [
+      "type", "chart", "kind", "title", "sub", "subtitle", "note", "unit", "xunit",
+      "x", "y", "xlabel", "ylabel", "scale", "xscale", "min", "max", "target",
+      "target_label", "stacked", "smooth", "points", "frontier", "highlight", "tone",
+      "databars", "heatmap", "searchable", "columns", "cols", "theme", "preset",
+      "accent", "bg", "ink", "font", "mono", "radius", "footer", "body", "text",
+    ];
+    for (const k of scalarKeys) {
+      if (obj[k] !== undefined && obj[k] !== null && typeof obj[k] !== "object") {
+        out.push(`${k}: ${String(obj[k])}`);
+      }
+    }
+    if (Array.isArray(obj.palette) || Array.isArray(obj.colors)) {
+      const arr = (obj.palette || obj.colors).map(String).join(", ");
+      if (arr) out.push(`palette: ${arr}`);
+    }
+    if (Array.isArray(data)) {
+      out.push("");
+      out.push(JSON.stringify(data));
+    }
+    return out.join("\n");
+  } catch {
+    return null;
+  }
+}
 
 const VALID_FRONTIERS = new Set(["up-left", "up-right", "down-left", "down-right"]);
 const VALID_PRESETS = new Set<ThemePresetName>(["paper", "neutral", "dark", "auto"]);
@@ -175,7 +259,8 @@ function parseTableFromJSON(rawJson: string): string[][] | null {
  */
 export function validateViz(source: string): ValidationResult {
   const issues: ValidationIssue[] = [];
-  const norm = String(source ?? "").replace(/\r\n?/g, "\n");
+  const rawNorm = String(source ?? "").replace(/\r\n?/g, "\n");
+  const norm = jsonObjectToSource(rawNorm) ?? rawNorm;
   const lines = norm.split("\n");
 
   const opts: Record<string, string> = {};
@@ -193,13 +278,13 @@ export function validateViz(source: string): ValidationResult {
     const trimmed = raw.trim();
     const lineNo = i + 1;
 
-    if (!inBody && opts.type && TYPE_ALIASES[opts.type.toLowerCase()] === "grid") {
+    if (!inBody && opts.type && TYPE_ALIASES[normalizeTypeKey(opts.type)] === "grid") {
       if (/^---+$/.test(trimmed)) {
         gridChildStartIdx = i;
         break;
       }
       // Allow omitting the leading `---` before the first child panel (`type: grid / columns: 2 / type: area ...`)
-      if (/^type:\s*\S/i.test(trimmed)) {
+      if (/^(?:type|chart|kind):\s*\S/i.test(trimmed)) {
         gridChildStartIdx = i - 1;
         break;
       }
@@ -210,21 +295,26 @@ export function validateViz(source: string): ValidationResult {
       continue;
     }
 
-    if (!inBody && trimmed.startsWith("|")) {
+    // Ignore stray YAML wrapper keys like `data:` or `rows:` before a table/JSON/CSV body
+    if (!inBody && /^(?:data|rows|values|items):\s*$/i.test(trimmed)) {
+      continue;
+    }
+
+    if (!inBody && looksLikePipeLine(trimmed)) {
       inBody = true;
       if (!isSeparatorRow(trimmed)) pipeLines.push({ line: lineNo, text: trimmed });
       continue;
     }
 
     if (inBody) {
-      if (trimmed.startsWith("|")) {
+      if (looksLikePipeLine(trimmed)) {
         if (!isSeparatorRow(trimmed)) pipeLines.push({ line: lineNo, text: trimmed });
       } else {
         // Key lines may also appear after the table (e.g., `note:` or `footer:`).
         const postKey = trimmed.match(/^(note|footer|site|theme|accent|preset|font|mono|bg|radius):\s*(.*)$/i);
         if (postKey && pipeLines.length > 0) {
           const k = postKey[1].toLowerCase();
-          const v = postKey[2].trim();
+          const v = stripQuotes(postKey[2]);
           if (k === "footer") footers.push(v);
           else if (k === "theme" || k === "preset") {
             if (VALID_PRESETS.has(v as ThemePresetName)) {
@@ -266,10 +356,11 @@ export function validateViz(source: string): ValidationResult {
       continue;
     }
 
-    const kv = trimmed.match(/^([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    const kv = trimmed.match(/^(?:-\s+)?([a-z][a-z0-9_-]*):\s*(.*)$/i);
     if (kv && !trimmed.includes(",")) {
-      const k = kv[1].toLowerCase();
-      const v = kv[2].trim();
+      const rawKey = kv[1].toLowerCase();
+      const k = rawKey === "chart" || rawKey === "kind" ? "type" : rawKey;
+      const v = stripQuotes(kv[2]);
       if (k === "footer") {
         footers.push(v);
       } else if (k === "theme" || k === "preset") {
@@ -319,10 +410,10 @@ export function validateViz(source: string): ValidationResult {
     }
 
     // Comma-separated header/value line or callout prose
-    const kvComma = trimmed.match(/^([a-z][a-z0-9_-]*):\s*(.*)$/i);
+    const kvComma = trimmed.match(/^(?:-\s+)?([a-z][a-z0-9_-]*):\s*(.*)$/i);
     if (kvComma && ["title", "sub", "subtitle", "note", "footer", "font", "mono", "palette", "colors", "x", "y", "target_label"].includes(kvComma[1].toLowerCase())) {
       const k = kvComma[1].toLowerCase();
-      const v = kvComma[2].trim();
+      const v = stripQuotes(kvComma[2]);
       if (k === "footer") footers.push(v);
       else if (k === "font") {
         theme.font = v;
@@ -343,15 +434,18 @@ export function validateViz(source: string): ValidationResult {
     plainLines.push({ line: lineNo, text: raw });
   }
 
-  const rawType = (opts.type || "bar").toLowerCase();
+  const rawType = normalizeTypeKey(opts.type || "bar");
   const type = TYPE_ALIASES[rawType];
   if (!type) {
     issues.push({
       line: 1,
       severity: "error",
-      message: `Unknown chart type "${rawType}". Supported types: kpi, bar, column, line, area, scatter, donut, stack, table, callout, grid.`,
+      message: `Unknown chart type "${rawType}". Use one of: kpi, bar, column, line, area, scatter, donut, stack, table, callout, grid.`,
     });
     return { valid: false, issues };
+  }
+  if (STACKED_TYPE_HINTS.has(rawType) && opts.stacked === undefined) {
+    opts.stacked = "true";
   }
 
   // Handle multi-panel `grid` dashboard blocks separated by `---`
@@ -498,7 +592,7 @@ export function validateViz(source: string): ValidationResult {
     issues.push({
       line: pipeLines[0]?.line || plainLines[0]?.line || 1,
       severity: "error",
-      message: `Chart "${opts.title || type}" needs a header row and at least one data row.`,
+      message: `Chart "${opts.title || type}" needs a header row and at least one data row (for example: | Label | Value | followed by | Item A | 42 |).`,
     });
     return { valid: false, issues };
   }
@@ -508,7 +602,7 @@ export function validateViz(source: string): ValidationResult {
     issues.push({
       line: pipeLines[0]?.line || 1,
       severity: "error",
-      message: "Data table needs at least two columns (label and value).",
+      message: "Data table needs at least two columns (for example: | Label | Value |).",
     });
     return { valid: false, issues };
   }
@@ -524,18 +618,18 @@ export function validateViz(source: string): ValidationResult {
   // Type-specific numeric validation so broken LLM blocks fail fast and clearly
   if (type === "scatter") {
     if (headers.length < 2) {
-      issues.push({ line: 1, severity: "error", message: "Scatter chart needs at least X and Y columns." });
+      issues.push({ line: 1, severity: "error", message: "Scatter chart needs at least X and Y columns (for example: | Name | Latency | Score |)." });
       return { valid: false, issues };
     }
     const validPts = rows.filter((r) => r.cells[0]?.value !== null && r.cells[1]?.value !== null);
     if (validPts.length === 0) {
-      issues.push({ line: 1, severity: "error", message: "Scatter chart has no rows with numeric X and Y values." });
+      issues.push({ line: 1, severity: "error", message: "Scatter chart needs numeric X and Y values in each data row." });
       return { valid: false, issues };
     }
   } else if (["bar", "column", "line", "area", "donut", "stack"].includes(type)) {
     const anyNum = rows.some((r) => r.cells.some((c) => c.value !== null));
     if (!anyNum) {
-      issues.push({ line: 1, severity: "error", message: `Chart type "${type}" requires at least one numeric value.` });
+      issues.push({ line: 1, severity: "error", message: `Chart type "${type}" requires at least one numeric value (or switch to type: table for text-only data).` });
       return { valid: false, issues };
     }
   }

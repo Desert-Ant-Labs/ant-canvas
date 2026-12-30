@@ -278,3 +278,45 @@ test("ant-canvas-mcp stdio server exposes validate_canvas and render_report", as
   assert.equal(rendered.canvas_blocks, 1);
   assert.ok(rendered.html.startsWith("<!doctype html>"));
 });
+
+test("small-model resilience: JSON object specs, quoted headers, type aliases, data: wrapper, and outer-pipe-less tables", () => {
+  // 1. JSON object spec (common for small JSON-tuned models)
+  const jsonSpec = JSON.stringify({
+    type: "bar_chart",
+    title: "Latency by Model",
+    unit: "s",
+    data: [
+      { Model: "Qwen 9B", Time: 15.6 },
+      { Model: "Rival", Time: 49.0 },
+    ],
+  });
+  const r1 = validateViz(jsonSpec);
+  assert.equal(r1.valid, true, JSON.stringify(r1.issues));
+  assert.equal(r1.spec.type, "bar");
+  assert.equal(r1.spec.rows.length, 2);
+
+  // 2. Quoted headers, stacked_bar alias, stray `data:` line, and table without outer pipes
+  const messy = `
+chart: "stacked_bar"
+title: "Quarterly Mix"
+unit: "%"
+data:
+Region | Core | Expansion
+--- | --- | ---
+EMEA | 65 | 35
+US | 58 | 42
+`;
+  const r2 = validateViz(messy);
+  assert.equal(r2.valid, true, JSON.stringify(r2.issues));
+  assert.equal(r2.spec.type, "bar");
+  assert.equal(r2.spec.stacked, true);
+  assert.equal(r2.spec.title, "Quarterly Mix");
+  assert.equal(r2.spec.rows.length, 2);
+
+  // 3. Graceful fallback when a small model tags a text-only table as `type: bar`
+  const textOnlyBar = `type: bar\n| Option | Owner |\n| --- | --- |\n| Alpha | Alice |\n| Beta | Bob |`;
+  const strictRes = validateViz(textOnlyBar);
+  assert.equal(strictRes.valid, false);
+  const renderedFallback = renderCanvas(textOnlyBar);
+  assert.ok(renderedFallback.includes('data-av-type="table"'), "renderCanvas should degrade gracefully to a table");
+});

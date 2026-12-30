@@ -8,8 +8,8 @@ Every chart, KPI strip, interactive table, and dashboard compiles from short dec
 
 Local models perform far better writing a 10-line data block than hand-coding 300 lines of Chart.js, D3, or SVG layout math. `ant-canvas` parses forgiving Markdown pipe tables, CSV, or JSON arrays and handles nice axis ticks, collision-free scatter and line labels, responsive container layouts, light and dark themes, and print-ready PDF CSS in one small bundle.
 
-- Standalone HTML report runtime: `4.7KB` gzipped JS + `3.7KB` gzipped CSS.
-- Complete single-file drop-in bundle (`ant-canvas.bundle.js`): `28.6KB` gzipped (JS + CSS combined).
+- Standalone HTML report runtime: `5.1KB` gzipped JS + `4.4KB` gzipped CSS.
+- Complete single-file drop-in bundle (`ant-canvas.bundle.js`): `30.7KB` gzipped (JS + CSS combined).
 - Native SwiftPM package (`AntCanvasKit`) runs in-process on macOS and iOS via `JavaScriptCore` with no Node or browser dependency.
 
 ## Supported visual types
