@@ -8,14 +8,14 @@
   --av-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
   --av-bg: #fbfaf4;
   --av-surface: #ffffff;
-  --av-well: #f2f1eb;
-  --av-fill: rgba(14, 17, 19, 0.048);
-  --av-border: rgba(14, 17, 19, 0.085);
-  --av-grid: rgba(14, 17, 19, 0.06);
-  --av-ink: #0e1113;
-  --av-muted: rgba(14, 17, 19, 0.54);
-  --av-accent: #181b20;
-  --av-accent-soft: rgba(24, 27, 32, 0.08);
+  --av-well: #f6f5ef;
+  --av-fill: rgba(28, 25, 20, 0.042);
+  --av-border: rgba(28, 25, 20, 0.085);
+  --av-grid: rgba(28, 25, 20, 0.06);
+  --av-ink: #141311;
+  --av-muted: rgba(20, 19, 17, 0.54);
+  --av-accent: #1c1b18;
+  --av-accent-soft: rgba(28, 27, 24, 0.075);
   --av-positive: #2d7a4f;
   --av-positive-bg: rgba(45, 122, 79, 0.10);
   --av-negative: #b54534;
@@ -988,7 +988,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: var(--av-accent);
+  background: var(--av-s1);
 }
 
 .av-databar-fill.is-neg {
@@ -1356,6 +1356,15 @@ html[data-av-theme="dark"] .av-doc-menu-item .av-icon-moon {
   font-size: 16px;
   font-weight: 600;
   text-wrap: balance;
+}
+
+.av-doc-main h2 + .av-card,
+.av-doc-main h3 + .av-card,
+.av-doc-main h2 + .av-card.av-type-grid,
+.av-doc-main h3 + .av-card.av-type-grid,
+.av-doc-main h2 + .av-card.av-type-kpi,
+.av-doc-main h3 + .av-card.av-type-kpi {
+  margin-top: 14px;
 }
 
 .av-doc-p {

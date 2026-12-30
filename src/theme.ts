@@ -13,7 +13,7 @@ const DEFAULT_MONO =
 export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
   editorial: {
     label: "Editorial",
-    light: ["#181c20", "#5c7c82", "#8ea196", "#b0b5b2", "#c5c9c7", "#d8dcda", "#8f969c", "#bfb9ae", "#d6d2c9"],
+    light: ["#1c1b18", "#5c7a7c", "#8ea094", "#b5b3ac", "#cac8c1", "#dfddd6", "#96948d", "#c2bdb4", "#d8d4cc"],
     dark: ["#e8e6dd", "#8ea396", "#5e737c", "#484f58", "#3b414a", "#30353d", "#707780", "#67635d", "#514e4a"],
   },
   sage: {
@@ -49,11 +49,11 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     mono: DEFAULT_MONO,
     bg: "#fbfaf4",
     surface: "#ffffff",
-    border: "rgba(14, 17, 19, 0.085)",
-    grid: "rgba(14, 17, 19, 0.06)",
-    ink: "#0e1113",
-    muted: "rgba(14, 17, 19, 0.54)",
-    accent: "#181b20",
+    border: "rgba(28, 25, 20, 0.085)",
+    grid: "rgba(28, 25, 20, 0.06)",
+    ink: "#141311",
+    muted: "rgba(20, 19, 17, 0.54)",
+    accent: "#1c1b18",
     positive: "#2d7a4f",
     positiveBg: "rgba(45, 122, 79, 0.10)",
     negative: "#b54534",
@@ -367,8 +367,12 @@ export function themeToCssVars(theme: ResolvedTheme): string {
     ? "#13161b"
     : theme.preset === "neutral"
       ? "#f8fafc"
-      : "#f2f1eb";
-  const fill = theme.isDark ? "rgba(255, 255, 255, 0.065)" : "rgba(14, 17, 19, 0.048)";
+      : "#f6f5ef";
+  const fill = theme.isDark
+    ? "rgba(255, 255, 255, 0.065)"
+    : theme.preset === "neutral"
+      ? "rgba(15, 23, 42, 0.045)"
+      : "rgba(28, 25, 20, 0.042)";
   const vars: Array<[string, string]> = [
     ["--av-font", theme.font],
     ["--av-mono", theme.mono],
