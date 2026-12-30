@@ -7,32 +7,41 @@ const DEFAULT_MONO =
 
 /**
  * Communicative color hierarchies:
- * [0] primary (signature highlight color), [1..8] calibrated neutral grayscale steps
- * so the primary series always stands out without competing hues.
+ * - Multi-role palettes (default `editorial`, `sage`, `slate`, `terracotta`):
+ *   [0] primary, [1] secondary, [2] tertiary, [3..8] calibrated grayscale (other 1..6).
+ * - `focus` palette (for hero-vs-rivals benchmarks):
+ *   [0] primary highlight, [1..8] calibrated grayscale steps.
  */
 const NEUTRAL_LIGHT = ["#8a8880", "#aba9a1", "#c6c4bc", "#d9d7d0", "#e6e4de", "#6e6c65", "#9b9991", "#b9b7af"];
 const NEUTRAL_DARK = ["#767b84", "#5a5f68", "#444952", "#353a42", "#2b3038", "#8e939c", "#676c75", "#4f545d"];
+const OTHER_LIGHT = ["#b0aea7", "#c6c4bc", "#dad8d1", "#8e8c85", "#9e9c94", "#cfcdc6"];
+const OTHER_DARK = ["#4c515a", "#3c414a", "#2f343c", "#747982", "#61666f", "#434851"];
 
 export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
   editorial: {
     label: "Teal",
+    light: ["#2a626b", "#6e8f86", "#a89c8a", ...OTHER_LIGHT],
+    dark: ["#6ba6ad", "#8ca698", "#9f9280", ...OTHER_DARK],
+  },
+  focus: {
+    label: "Focus",
     light: ["#2a626b", ...NEUTRAL_LIGHT],
     dark: ["#6ba6ad", ...NEUTRAL_DARK],
   },
   sage: {
     label: "Sage",
-    light: ["#3d6452", ...NEUTRAL_LIGHT],
-    dark: ["#8fb59f", ...NEUTRAL_DARK],
+    light: ["#3d6452", "#7c9487", "#ada292", ...OTHER_LIGHT],
+    dark: ["#8fb59f", "#6a8275", "#998f80", ...OTHER_DARK],
   },
   slate: {
     label: "Slate",
-    light: ["#36587a", ...NEUTRAL_LIGHT],
-    dark: ["#85add4", ...NEUTRAL_DARK],
+    light: ["#36587a", "#728aa3", "#a69c8e", ...OTHER_LIGHT],
+    dark: ["#85add4", "#667d94", "#999082", ...OTHER_DARK],
   },
   terracotta: {
     label: "Terracotta",
-    light: ["#9e4e3b", ...NEUTRAL_LIGHT],
-    dark: ["#d4836e", ...NEUTRAL_DARK],
+    light: ["#9e4e3b", "#8a7c71", "#b5aa9d", ...OTHER_LIGHT],
+    dark: ["#d4836e", "#948478", "#6e655e", ...OTHER_DARK],
   },
   mono: {
     label: "Monochrome",

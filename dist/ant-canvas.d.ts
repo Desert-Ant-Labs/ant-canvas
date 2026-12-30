@@ -28,7 +28,7 @@ export type CanonicalVizType =
 
 export type ThemePresetName = "paper" | "neutral" | "dark" | "auto";
 
-export type ChartPaletteName = "editorial" | "sage" | "slate" | "terracotta" | "mono";
+export type ChartPaletteName = "editorial" | "focus" | "sage" | "slate" | "terracotta" | "mono";
 
 export interface ThemeInput {
   preset?: ThemePresetName;
