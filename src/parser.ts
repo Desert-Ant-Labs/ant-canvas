@@ -261,7 +261,10 @@ export function validateViz(source: string): ValidationResult {
   const issues: ValidationIssue[] = [];
   const rawNorm = String(source ?? "").replace(/\r\n?/g, "\n");
   const norm = jsonObjectToSource(rawNorm) ?? rawNorm;
-  const lines = norm.split("\n");
+  // Strip accidental nested markdown fences (e.g. ```canvas inside a grid panel).
+  const lines = norm
+    .split("\n")
+    .filter((l) => !/^(`{3,}|~{3,})(?:canvas|viz|chart|markdown|md)?\s*$/i.test(l.trim()));
 
   const opts: Record<string, string> = {};
   const footers: string[] = [];
@@ -283,8 +286,8 @@ export function validateViz(source: string): ValidationResult {
         gridChildStartIdx = i;
         break;
       }
-      // Allow omitting the leading `---` before the first child panel (`type: grid / columns: 2 / type: area ...`)
-      if (/^(?:type|chart|kind):\s*\S/i.test(trimmed)) {
+      // Allow omitting the leading `---` before the first child panel (`type: area ...` or `### Heading`)
+      if (/^(?:type|chart|kind):\s*\S/i.test(trimmed) || /^#{1,6}\s+\S/.test(trimmed)) {
         gridChildStartIdx = i - 1;
         break;
       }
@@ -298,6 +301,15 @@ export function validateViz(source: string): ValidationResult {
     // Ignore stray YAML wrapper keys like `data:` or `rows:` before a table/JSON/CSV body
     if (!inBody && /^(?:data|rows|values|items):\s*$/i.test(trimmed)) {
       continue;
+    }
+
+    // Accept accidental markdown headings (e.g. `### Median MTTR trend`) before `type:` inside blocks or grid panels
+    if (!inBody) {
+      const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+      if (headingMatch) {
+        if (!opts.title) opts.title = stripQuotes(headingMatch[1]);
+        continue;
+      }
     }
 
     if (!inBody && looksLikePipeLine(trimmed)) {

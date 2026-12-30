@@ -83,7 +83,7 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
   const tickW = Math.max(40, ...axis.ticks.map((t) => estimateTextWidth(t.label, 11, true) + 10));
   const showDirectLabels = !compact && nSeries <= 5 && nRows >= 2;
   const rightLabelW = showDirectLabels
-    ? Math.min(130, Math.max(54, ...spec.headers.map((h) => estimateTextWidth(h, 11.5) + 18)))
+    ? Math.min(168, Math.max(54, ...spec.headers.map((h) => estimateTextWidth(h, 11.5) + 22)))
     : 14;
 
   const W = compact ? 540 : 720;
@@ -217,10 +217,12 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
       padT + 8,
       padT + plotH - 4
     );
+    const maxEndChars = Math.max(10, Math.floor((padR - 14) / 6.4));
     for (const lbl of endLabels) {
       const ly = resolved.get(lbl.id) ?? lbl.y;
+      const shown = lbl.text.length > maxEndChars ? lbl.text.slice(0, maxEndChars - 1).trimEnd() + "\u2026" : lbl.text;
       svg.push(
-        `<text class="av-direct-label" data-series-idx="${lbl.id}" x="${(padL + plotW + 8).toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" fill="${seriesColorVar(lbl.id)}">${esc(lbl.text)}</text>`
+        `<text class="av-direct-label" data-series-idx="${lbl.id}" x="${(padL + plotW + 8).toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" fill="${seriesColorVar(lbl.id)}">${esc(shown)}</text>`
       );
     }
   }

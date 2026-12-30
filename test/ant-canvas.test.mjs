@@ -380,4 +380,36 @@ unit: K EUR
 | EMEA | 342 |
 `);
   assert.ok(barEur.includes("\u20ac342K"), "Bar label should format '342' with unit 'K EUR' as €342K");
+
+  // 5. Grid child panels tolerate accidental nested ```canvas fences and ### headings before type:
+  const messyGrid = validateViz(`
+type: grid
+columns: 2
+title: Reliability
+---
+### Median MTTR trend
+type: line
+title: Median MTTR (min)
+| Month | MTTR |
+| Jul | 46 |
+| Dec | 18 |
+---
+\`\`\`canvas
+type: donut
+title: Severity Mix
+| Severity | Count |
+| SEV1 | 2 |
+| SEV2 | 4 |
+\`\`\`
+`);
+  assert.equal(messyGrid.valid, true, JSON.stringify(messyGrid.issues));
+  assert.equal(messyGrid.spec.children.length, 2);
+  assert.equal(messyGrid.spec.children[0].type, "line");
+  assert.equal(messyGrid.spec.children[1].type, "donut");
+
+  // 6. Near-duplicate leading H1 is deduplicated and percent cells stay percent under currency unit
+  const nearDup = compileDocument(`---\ntitle: Engineering Reliability Review — Jul–Dec 2026\n---\n\n# Engineering Reliability Review\n\nBody.`);
+  assert.ok(!nearDup.includes("<h1 id="), "Prefix-matching leading H1 should be stripped");
+  const mixedBar = renderCanvas(`type: bar\nunit: €K\n| Region | Revenue | Achievement |\n| EMEA | 342 | +10.3% |`);
+  assert.ok(mixedBar.includes("+10.3%") && !mixedBar.includes("\u20ac+10.3%K"), "Percent cell must not be wrapped in currency unit");
 });

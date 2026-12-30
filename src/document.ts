@@ -202,7 +202,14 @@ export function compileDocumentHtml(
           i++;
           continue;
         }
-        if (text.toLowerCase() === docTitle.trim().toLowerCase()) {
+        const normH1 = text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const normDoc = docTitle.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const h1Words = new Set(normH1.split(" ").filter((w) => w.length > 2));
+        const docWords = new Set(normDoc.split(" ").filter((w) => w.length > 2));
+        let overlap = 0;
+        for (const w of h1Words) if (docWords.has(w)) overlap++;
+        const ratio = h1Words.size > 0 ? overlap / h1Words.size : 0;
+        if (normH1 === normDoc || normDoc.startsWith(normH1) || normH1.startsWith(normDoc) || (blocks.length === 0 && ratio >= 0.6)) {
           i++;
           continue;
         }
