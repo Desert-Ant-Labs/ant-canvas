@@ -289,10 +289,12 @@ export function compileDocumentHtml(
   const ogImage = meta.image ? safeHref(meta.image) : null;
   const metaParts = [author, date].filter(Boolean);
 
-  const showToc = opts.toc !== false && headings.length >= 3;
+  const tocPref = meta.toc?.toLowerCase();
+  const showToc =
+    opts.toc === true ||
+    (opts.toc !== false && tocPref !== "false" && (tocPref === "true" || headings.length >= 6));
   const tocHtml = showToc
     ? `<nav class="av-doc-toc" aria-label="Contents">` +
-        `<span class="av-doc-toc-label">Contents</span>` +
         headings.map((h) => `<a href="#${escAttr(h.id)}">${esc(h.text)}</a>`).join("") +
       `</nav>`
     : "";

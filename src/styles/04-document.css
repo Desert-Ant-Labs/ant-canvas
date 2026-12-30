@@ -156,21 +156,11 @@ html[data-av-theme="dark"] .av-doc-menu-item .av-icon-moon {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 10px 14px;
-  margin-bottom: 32px;
-  border: 1px solid var(--av-border);
-  border-radius: var(--av-radius);
-  background: var(--av-surface);
+  gap: 6px 18px;
+  padding: 0 0 18px;
+  margin: -10px 0 28px;
+  border-bottom: 1px solid var(--av-border);
   font-size: 12.5px;
-}
-
-.av-doc-toc-label {
-  font-weight: 600;
-  color: var(--av-muted);
-  text-transform: uppercase;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
 }
 
 .av-doc-toc a {
