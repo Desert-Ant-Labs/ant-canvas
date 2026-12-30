@@ -287,13 +287,14 @@ try {
       const countEl = document.querySelector("[data-av-table-count]");
       const beforeCount = countEl ? countEl.textContent : "";
 
-      // Test live table filter
+      // Test live table filter + clear button
       search.value = "Account 042";
       search.dispatchEvent(new Event("input", { bubbles: true }));
       const filteredCount = countEl ? countEl.textContent : "";
 
-      search.value = "";
-      search.dispatchEvent(new Event("input", { bubbles: true }));
+      const clearBtn = document.querySelector("[data-av-table-clear]");
+      const clearVisible = clearBtn ? !clearBtn.hidden : false;
+      if (clearBtn) clearBtn.click();
       const restoredCount = countEl ? countEl.textContent : "";
 
       // Test numeric column sort (Revenue col index 2)
@@ -318,7 +319,7 @@ try {
       const bgAfter = cardEl ? getComputedStyle(cardEl).backgroundColor : "";
       tBtn.click();
 
-      return { cards, hydrated, beforeCount, filteredCount, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, themeAfter, bgBefore, bgAfter };
+      return { cards, hydrated, beforeCount, filteredCount, clearVisible, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, themeAfter, bgBefore, bgAfter };
     })()`,
   });
 
@@ -327,9 +328,10 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser console errors: ${errors.join("; ")}`);
   if (r.cards < 8 || r.hydrated !== r.cards) throw new Error(`Hydration mismatch: ${r.hydrated}/${r.cards}`);
-  if (r.beforeCount !== "250 of 250") throw new Error(`Unexpected initial table count: ${r.beforeCount}`);
+  if (r.beforeCount !== "250 rows") throw new Error(`Unexpected initial table count: ${r.beforeCount}`);
   if (r.filteredCount !== "1 of 250") throw new Error(`Filter failed: ${r.filteredCount}`);
-  if (r.restoredCount !== "250 of 250") throw new Error(`Filter restore failed: ${r.restoredCount}`);
+  if (!r.clearVisible) throw new Error("Filter clear button did not appear");
+  if (r.restoredCount !== "250 rows") throw new Error(`Filter restore failed: ${r.restoredCount}`);
   if (!(r.firstAfterDesc > r.firstAfterAsc)) throw new Error(`Numeric sort failed: desc=${r.firstAfterDesc}, asc=${r.firstAfterAsc}`);
   if (r.legPressed !== "true") throw new Error("Legend toggle failed");
   if (r.themeAfter !== "dark") throw new Error(`Theme toggle failed: ${r.themeAfter}`);

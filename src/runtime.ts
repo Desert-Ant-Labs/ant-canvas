@@ -627,6 +627,7 @@ export function hydrateCard(card: HTMLElement): void {
   if (table) {
     const tbody = table.tBodies[0];
     const searchInput = card.querySelector<HTMLInputElement>("[data-av-table-search]");
+    const clearBtn = card.querySelector<HTMLButtonElement>("[data-av-table-clear]");
     const countEl = card.querySelector<HTMLElement>("[data-av-table-count]");
     const emptyRow = tbody?.querySelector<HTMLTableRowElement>("[data-av-table-empty]");
     const dataRows = Array.from(tbody?.querySelectorAll<HTMLTableRowElement>("tr[data-av-row]") || []);
@@ -643,12 +644,23 @@ export function hydrateCard(card: HTMLElement): void {
         tr.hidden = !match;
         if (match) shown++;
       }
-      if (countEl) countEl.textContent = `${shown} of ${dataRows.length}`;
+      if (clearBtn) clearBtn.hidden = !q;
+      if (countEl) {
+        const rowWord = dataRows.length === 1 ? "row" : "rows";
+        countEl.textContent = q ? `${shown} of ${dataRows.length}` : `${dataRows.length} ${rowWord}`;
+      }
       if (emptyRow) emptyRow.hidden = shown > 0;
     };
 
     if (searchInput) {
       searchInput.addEventListener("input", applyFilter);
+    }
+    if (clearBtn && searchInput) {
+      clearBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        applyFilter();
+        searchInput.focus();
+      });
     }
 
     table.querySelectorAll<HTMLTableCellElement>("th[data-av-sort-col]").forEach((th) => {

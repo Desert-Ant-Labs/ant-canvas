@@ -19,10 +19,17 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
   const sortable = spec.interactive;
   const showSearch = spec.interactive && spec.searchable;
 
+  const rowWord = spec.rows.length === 1 ? "row" : "rows";
   const controlsHtml = showSearch
     ? `<div class="av-table-bar">` +
-        `<input class="av-table-search" type="search" data-av-table-search placeholder="Filter ${spec.rows.length} rows..." aria-label="Filter table rows" autocomplete="off">` +
-        `<span class="av-table-count" data-av-table-count>${spec.rows.length} of ${spec.rows.length}</span>` +
+        `<div class="av-table-search-wrap">` +
+          `<svg class="av-table-search-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>` +
+          `<input class="av-table-search" type="search" data-av-table-search placeholder="Filter rows..." aria-label="Filter table rows" autocomplete="off" spellcheck="false">` +
+          `<button class="av-table-search-clear" type="button" data-av-table-clear aria-label="Clear filter" hidden>` +
+            `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>` +
+          `</button>` +
+        `</div>` +
+        `<span class="av-table-count" data-av-table-count>${spec.rows.length} ${rowWord}</span>` +
       `</div>`
     : "";
 

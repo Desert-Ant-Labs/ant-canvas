@@ -275,9 +275,12 @@ export function compileDocumentHtml(
     : "";
 
   const initialTheme = theme.isDark ? "dark" : "light";
+  const initialThemeLabel = initialTheme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  const sunIcon = `<svg class="av-icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>`;
+  const moonIcon = `<svg class="av-icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 10.1A5.5 5.5 0 0 1 5.9 2.8a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>`;
   const toggleBtn =
     opts.themeToggle !== false
-      ? `<button class="av-doc-btn" id="av-theme-toggle" type="button" title="Switch light or dark theme">${initialTheme === "dark" ? "Light" : "Dark"}</button>`
+      ? `<button class="av-doc-btn av-doc-icon-btn" id="av-theme-toggle" type="button" aria-label="${initialThemeLabel}" title="${initialThemeLabel}">${sunIcon}${moonIcon}</button>`
       : "";
   const printBtn = `<button class="av-doc-btn" id="av-print-btn" type="button" title="Print or save PDF">Print / PDF</button>`;
 
@@ -296,11 +299,17 @@ export function compileDocumentHtml(
   var html = document.documentElement;
   if (window.AntCanvas && window.AntCanvas.hydrateAll) window.AntCanvas.hydrateAll(document);
   var tBtn = document.getElementById("av-theme-toggle");
+  var themeMeta = document.querySelector('meta[name="theme-color"]');
+  var lightBg = ${JSON.stringify(lightTheme.bg)};
+  var darkBg = ${JSON.stringify(darkTheme.bg)};
   if (tBtn) {
     tBtn.addEventListener("click", function() {
       var next = html.dataset.avTheme === "dark" ? "light" : "dark";
       html.dataset.avTheme = next;
-      tBtn.textContent = next === "dark" ? "Light" : "Dark";
+      var lbl = next === "dark" ? "Switch to light theme" : "Switch to dark theme";
+      tBtn.setAttribute("aria-label", lbl);
+      tBtn.title = lbl;
+      if (themeMeta) themeMeta.setAttribute("content", next === "dark" ? darkBg : lightBg);
       document.querySelectorAll("[data-av-root]").forEach(function(el) { el.dataset.avTheme = next; });
     });
   }
