@@ -1,6 +1,7 @@
 import { compileDocumentHtml, parseDocumentFrontmatter } from "./document.js";
 import { esc } from "./format.js";
 import { parseViz, validateViz } from "./parser.js";
+import { getRenderer, listRenderers, registerRenderer } from "./registry.js";
 import { renderBarOrColumn } from "./renderers/bar.js";
 import { renderCallout } from "./renderers/callout.js";
 import { renderDonutOrStack } from "./renderers/donut.js";
@@ -19,16 +20,32 @@ export {
   contrastRatio,
   contrastingInk,
   deriveSeriesFromAccent,
+  getRenderer,
   hydrateAll,
   hydrateCard,
+  listRenderers,
   parseDocumentFrontmatter,
   parseViz,
+  registerRenderer,
   renderStreamingSkeleton,
   resolveTheme,
   THEME_PRESETS,
   themeToCssVars,
   validateViz,
 };
+
+// Register built-in visual primitives through the pluggable registry.
+registerRenderer("kpi", renderKpi);
+registerRenderer("bar", renderBarOrColumn);
+registerRenderer("column", renderBarOrColumn);
+registerRenderer("line", renderLineOrArea);
+registerRenderer("area", renderLineOrArea);
+registerRenderer("scatter", renderScatter);
+registerRenderer("donut", renderDonutOrStack);
+registerRenderer("stack", renderDonutOrStack);
+registerRenderer("table", renderTable);
+registerRenderer("callout", renderCallout);
+registerRenderer("grid", (spec, theme, opts, renderChild) => renderGrid(spec, theme, renderChild || renderSpec, opts));
 
 function renderSpec(spec: VizSpec, opts?: RenderOptions): string {
   const cascade: Array<ThemeInput | undefined> = [...(opts?.themeCascade || []), opts?.theme, spec.theme];
@@ -37,27 +54,8 @@ function renderSpec(spec: VizSpec, opts?: RenderOptions): string {
     (document.documentElement.dataset.theme === "dark" || document.documentElement.dataset.avTheme === "dark");
   const theme = resolveTheme(cascade, preferDark);
 
-  switch (spec.type) {
-    case "kpi":
-      return renderKpi(spec, theme, opts);
-    case "bar":
-    case "column":
-      return renderBarOrColumn(spec, theme, opts);
-    case "line":
-    case "area":
-      return renderLineOrArea(spec, theme, opts);
-    case "scatter":
-      return renderScatter(spec, theme, opts);
-    case "donut":
-    case "stack":
-      return renderDonutOrStack(spec, theme, opts);
-    case "table":
-      return renderTable(spec, theme, opts);
-    case "callout":
-      return renderCallout(spec, theme, opts);
-    case "grid":
-      return renderGrid(spec, theme, renderSpec, opts);
-  }
+  const renderer = getRenderer(spec.type) || renderTable;
+  return renderer(spec, theme, opts, renderSpec);
 }
 
 /**
@@ -178,6 +176,9 @@ export const AntCanvas = {
   themeToCssVars,
   THEME_PRESETS,
   CHART_PALETTES,
+  registerRenderer,
+  getRenderer,
+  listRenderers,
   bar,
   column,
   line,

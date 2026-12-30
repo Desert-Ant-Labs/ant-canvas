@@ -27,7 +27,36 @@ function polylinePath(pts: Array<[number, number]>): string {
   return pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
 
-export function renderLineOrArea(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
+export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
+  // Small-model auto-fix: transpose single-row horizontal time series
+  // (e.g. `| Metric | Q1 | Q2 | Q3 | Q4 |` / `| Revenue | 621 | 706 | 774 | 937 |`)
+  // into a proper multi-point series along the X axis.
+  const spec: VizSpec =
+    rawSpec.rows.length === 1 && rawSpec.headers.length >= 2
+      ? {
+          ...rawSpec,
+          rowHeader: rawSpec.rowHeader || "Period",
+          headers: [rawSpec.rows[0].label || "Value"],
+          rows: rawSpec.headers.map((h, idx) => ({
+            label: h,
+            sub: "",
+            cells: [
+              rawSpec.rows[0].cells[idx] || {
+                raw: "",
+                text: "",
+                value: null,
+                prefix: "",
+                suffix: "",
+                isPercent: false,
+                isCurrency: false,
+                bold: false,
+                dateMs: null,
+              },
+            ],
+          })),
+        }
+      : rawSpec;
+
   const isArea = spec.type === "area";
   const nSeries = spec.headers.length;
   const nRows = spec.rows.length;

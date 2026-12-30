@@ -121,6 +121,11 @@ function deltaTone(raw: string): "positive" | "negative" | "neutral" {
   return "neutral";
 }
 
+function isPlaceholderText(raw: string): boolean {
+  const s = raw.trim();
+  return !s || /^(-|\u2014|\u2013|n\/a|na|none|null)$/i.test(s);
+}
+
 export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
   const lowerHeaders = spec.headers.map((h) => h.toLowerCase());
   const deltaIdx = lowerHeaders.findIndex((h) => /delta|change|diff|trend|vs\b/.test(h));
@@ -132,10 +137,12 @@ export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
   const tiles = spec.rows
     .map((row) => {
       const valCell = row.cells[valueIdx];
-      const deltaText = deltaIdx >= 0 ? row.cells[deltaIdx]?.text || "" : row.cells[1]?.text || "";
+      const rawDelta = deltaIdx >= 0 ? row.cells[deltaIdx]?.text || "" : row.cells[1]?.text || "";
+      const deltaText = isPlaceholderText(rawDelta) ? "" : rawDelta.trim();
       const sparkRaw = sparkIdx >= 0 ? row.cells[sparkIdx]?.text || "" : "";
       const sparkVals = sparkRaw ? parseSparkline(sparkRaw) : [];
-      const extraSub = noteIdx >= 0 ? row.cells[noteIdx]?.text || "" : row.sub;
+      const rawSub = noteIdx >= 0 ? row.cells[noteIdx]?.text || "" : row.sub;
+      const extraSub = isPlaceholderText(rawSub) ? "" : rawSub.trim();
       const tone = deltaTone(deltaText);
 
       // Avoid treating a sparkline column as delta if user only had 2 cols (Value + Spark)

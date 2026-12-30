@@ -123,14 +123,46 @@ const CURRENCY_UNIT_PREFIX: Record<string, string> = {
   jpy: "\u00a5",
 };
 
-export function formatTickValue(v: number, unit = "", prefix = ""): string {
-  let effPrefix = prefix;
-  let effUnit = unit;
-  const lowUnit = unit.trim().toLowerCase();
-  if (!effPrefix && CURRENCY_UNIT_PREFIX[lowUnit]) {
-    effPrefix = CURRENCY_UNIT_PREFIX[lowUnit];
-    effUnit = "";
+/** Normalize compound units such as "K EUR", "EUR K", "M USD", "€K", or "EUR" into clean prefix + suffix. */
+export function normalizeUnitSpec(unit = "", prefix = ""): { prefix: string; unit: string } {
+  let effPrefix = prefix.trim();
+  let effUnit = unit.trim();
+  if (!effUnit) return { prefix: effPrefix, unit: "" };
+
+  const low = effUnit.toLowerCase();
+  if (!effPrefix && CURRENCY_UNIT_PREFIX[low]) {
+    return { prefix: CURRENCY_UNIT_PREFIX[low], unit: "" };
   }
+
+  // Match "K EUR", "M USD", "B GBP" or "EUR K", "USD M"
+  const magCur = effUnit.match(/^([KMBT])\s+(EUR|USD|GBP|JPY)$/i);
+  if (magCur) {
+    return {
+      prefix: effPrefix || CURRENCY_UNIT_PREFIX[magCur[2].toLowerCase()] || "",
+      unit: magCur[1].toUpperCase(),
+    };
+  }
+  const curMag = effUnit.match(/^(EUR|USD|GBP|JPY)\s*([KMBT])$/i);
+  if (curMag) {
+    return {
+      prefix: effPrefix || CURRENCY_UNIT_PREFIX[curMag[1].toLowerCase()] || "",
+      unit: curMag[2].toUpperCase(),
+    };
+  }
+  const symMag = effUnit.match(/^([€$£¥])\s*([KMBT])$/i);
+  if (symMag) {
+    return {
+      prefix: effPrefix || symMag[1],
+      unit: symMag[2].toUpperCase(),
+    };
+  }
+  return { prefix: effPrefix, unit: effUnit };
+}
+
+export function formatTickValue(v: number, unit = "", prefix = ""): string {
+  const norm = normalizeUnitSpec(unit, prefix);
+  const effPrefix = norm.prefix;
+  const effUnit = norm.unit;
   const abs = Math.abs(v);
   const isMagUnit = /^[kmbt%]$/i.test(effUnit.trim());
   let num: string;
@@ -150,7 +182,8 @@ export function formatTickValue(v: number, unit = "", prefix = ""): string {
   const sign = v < 0 && effPrefix ? "-" : "";
   const unsignedNum = v < 0 && effPrefix ? num.replace(/^-/, "") : num;
   const unitSep = effUnit && /^[a-zA-Z]{3,}$/.test(effUnit) ? " " : "";
-  return `${sign}${effPrefix}${unsignedNum}${unitSep}${effUnit}`;
+  const showUnit = abs === 0 && isMagUnit && effPrefix ? "" : effUnit;
+  return `${sign}${effPrefix}${unsignedNum}${showUnit ? unitSep + showUnit : ""}`;
 }
 
 export function trimZeros(s: string): string {

@@ -338,3 +338,46 @@ US | 58 | 42
   assert.ok(eurChart.includes("€100K") || eurChart.includes("€200K"), "EUR unit should format compact euro ticks");
   assert.ok(!eurChart.includes("0EUR"), "EUR unit should never concatenate raw 0EUR");
 });
+
+test("RendererRegistry + small-model auto-fixes: transposed line, KPI placeholders, duplicate H1, compound units", async () => {
+  const { registerRenderer, getRenderer, listRenderers } = await import(resolve(DIST, "ant-canvas.esm.js"));
+  assert.ok(listRenderers().includes("bar"));
+  registerRenderer("custom_test", () => `<div class="custom-ok">ok</div>`);
+  assert.ok(typeof getRenderer("custom_test") === "function");
+
+  // 1. Transposed 1-row horizontal line chart auto-transposes into a connected path
+  const horizLine = renderCanvas(`
+type: line
+title: Quarterly Revenue
+unit: K EUR
+| Metric | Q1 | Q2 | Q3 | Q4 |
+| --- | --- | --- | --- | --- |
+| Revenue | 621 | 706 | 774 | 937 |
+`);
+  assert.ok(horizLine.includes('class="av-line"'), "Should connect points across Q1..Q4 instead of vertical dots");
+  assert.ok(horizLine.includes("Q1") && horizLine.includes("Q4"));
+  assert.ok(horizLine.includes("\u20ac"), "Compound unit 'K EUR' should render € currency symbol");
+
+  // 2. KPI placeholder "-" does not render a red negative pill
+  const kpiHtml = renderCanvas(`
+type: kpi
+| Metric | Value | Delta | Note |
+| Total Target | 845K EUR | - | - |
+`);
+  assert.ok(!kpiHtml.includes("is-negative"), "Placeholder '-' must not render as negative delta pill");
+  assert.ok(!kpiHtml.includes("av-kpi-sub"), "Placeholder '-' must not render as subtitle");
+
+  // 3. Duplicate leading H1 matching YAML frontmatter title is deduplicated
+  const dupDoc = compileDocument(`---\ntitle: Q4 Sales Report\n---\n\n# Q4 Sales Report\n\nBody text.`);
+  assert.ok(!dupDoc.includes("<h1 id="), "Matching leading # H1 should be stripped when frontmatter title exists");
+
+  // 4. Compound unit 'K EUR' formats bar value labels cleanly
+  const barEur = renderCanvas(`
+type: bar
+title: Q4 Revenue
+unit: K EUR
+| Region | Revenue |
+| EMEA | 342 |
+`);
+  assert.ok(barEur.includes("\u20ac342K"), "Bar label should format '342' with unit 'K EUR' as €342K");
+});

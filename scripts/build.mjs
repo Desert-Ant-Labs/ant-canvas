@@ -106,8 +106,12 @@ execFileSync(
   { stdio: "inherit" }
 );
 
-// 3. Minify CSS
-const rawCss = readFileSync(resolve(SRC, "ant-canvas.css"), "utf8");
+// 3. Assemble modular CSS partials from src/styles/ and minify
+const stylesDir = resolve(SRC, "styles");
+const styleFiles = readdirSync(stylesDir)
+  .filter((f) => f.endsWith(".css"))
+  .sort();
+const rawCss = styleFiles.map((f) => readFileSync(resolve(stylesDir, f), "utf8")).join("\n");
 const minCss = minifyCss(rawCss);
 writeFileSync(resolve(DIST, "ant-canvas.css"), minCss + "\n", "utf8");
 

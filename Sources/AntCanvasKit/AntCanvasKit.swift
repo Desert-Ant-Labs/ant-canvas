@@ -74,6 +74,20 @@ public struct AntCanvasTheme: Encodable, Sendable, Equatable {
     }
 }
 
+public struct AntCanvasPaletteInfo: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let light: [String]
+    public let dark: [String]
+
+    public init(id: String, label: String, light: [String], dark: [String]) {
+        self.id = id
+        self.label = label
+        self.light = light
+        self.dark = dark
+    }
+}
+
 public struct AntCanvasValidationIssue: Sendable, Equatable {
     public let line: Int
     public let severity: String
@@ -116,6 +130,30 @@ public enum AntCanvasKit {
     public static let runtimeJS: String = loadResource("ant-canvas.runtime.iife", ext: "js") ?? ""
     public static let bundleJS: String = loadResource("ant-canvas.bundle", ext: "js") ?? ""
     public static let css: String = loadResource("ant-canvas", ext: "css") ?? ""
+
+    /// Built-in chart palettes loaded directly from the bundled `AntCanvas.CHART_PALETTES`
+    /// so Swift host apps (Swarm, CLI) never duplicate hex tables.
+    public static let palettes: [AntCanvasPaletteInfo] = {
+        #if canImport(JavaScriptCore)
+        guard !iifeJS.isEmpty, let ctx = JSContext() else { return [] }
+        ctx.evaluateScript(iifeJS)
+        guard let raw = ctx.evaluateScript(
+            "Object.entries((globalThis.AntCanvas && globalThis.AntCanvas.CHART_PALETTES) || {}).map(([id, def]) => ({ id, label: def.label, light: def.light, dark: def.dark }))"
+        )?.toArray() as? [[String: Any]] else {
+            return []
+        }
+        return raw.compactMap { dict in
+            guard let id = dict["id"] as? String,
+                  let label = dict["label"] as? String,
+                  let light = dict["light"] as? [String],
+                  let dark = dict["dark"] as? [String]
+            else { return nil }
+            return AntCanvasPaletteInfo(id: id, label: label, light: light, dark: dark)
+        }
+        #else
+        return []
+        #endif
+    }()
 
     /// Recognizes a fenced ```canvas / ```viz / ```chart block and returns its inner body,
     /// or `nil` for ordinary Markdown or code blocks.

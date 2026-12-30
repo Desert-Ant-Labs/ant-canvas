@@ -1,0 +1,119 @@
+/* Mobile Document Overrides (kept after base rules so cascade wins) */
+@media (max-width: 600px) {
+  .av-doc-body {
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+  .av-doc-shell {
+    padding: 20px 16px 48px;
+  }
+  .av-doc-header {
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    gap: 12px;
+  }
+  .av-doc-top-row {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .av-doc-title {
+    font-size: 22px;
+    line-height: 1.22;
+  }
+  .av-doc-subtitle {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .av-doc-menu-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .av-doc-toc {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 12px;
+    padding: 9px 12px;
+    margin-bottom: 18px;
+  }
+  .av-doc-toc::-webkit-scrollbar {
+    display: none;
+  }
+  .av-doc-toc-label,
+  .av-doc-toc a {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .av-doc-main h2 {
+    margin: 40px 0 8px;
+    font-size: 18px;
+  }
+  .av-doc-main > h2:first-child {
+    margin-top: 4px;
+  }
+  .av-doc-main h3 {
+    margin: 28px 0 6px;
+  }
+  .av-card {
+    padding: 14px 14px 13px;
+    margin: 18px 0;
+  }
+  .av-doc-main h2 + .av-card,
+  .av-doc-main h3 + .av-card,
+  .av-doc-main h2 + .av-card.av-type-grid,
+  .av-doc-main h3 + .av-card.av-type-grid,
+  .av-doc-main h2 + .av-card.av-type-kpi,
+  .av-doc-main h3 + .av-card.av-type-kpi {
+    margin-top: 14px;
+  }
+  .av-doc-p + .av-card,
+  .av-doc-list + .av-card {
+    margin-top: 16px;
+  }
+  .av-card + .av-card {
+    margin-top: 24px;
+  }
+  .av-card.av-type-table,
+  .av-card.av-type-kpi,
+  .av-card.av-type-grid,
+  .av-card.av-type-callout {
+    padding: 0;
+  }
+  .av-card.av-type-table > .av-head {
+    padding: 14px 14px 10px;
+  }
+  .av-card.av-type-table .av-table-bar {
+    padding: 0 14px 10px;
+  }
+}
+
+/* Print / PDF Styles */
+@media print {
+  .av-doc-body {
+    background: #ffffff !important;
+    color: #111413 !important;
+    font-size: 11pt;
+  }
+  .av-doc-shell {
+    max-width: none;
+    padding: 0;
+  }
+  .av-doc-actions,
+  .av-toolbar,
+  .av-table-bar,
+  .av-tooltip {
+    display: none !important;
+  }
+  .av-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-color: #d8d8d8;
+    box-shadow: none;
+  }
+  .av-table-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

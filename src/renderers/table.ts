@@ -58,6 +58,8 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
     })
     .join("");
 
+  const firstNumColIdx = colStats.findIndex((s) => s.isNumeric);
+
   const trs = spec.rows
     .map((row, rIdx) => {
       const searchBlob = [row.label, row.sub, ...row.cells.map((c) => c.text)].join(" ").toLowerCase();
@@ -71,7 +73,13 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       const tdRest = row.cells
         .map((cell, cIdx) => {
           const stat = colStats[cIdx];
-          const alignCls = stat.isNumeric ? " is-num" : stat.isShortText ? " is-nowrap" : " is-wrap";
+          const isPrimaryNum = stat.isNumeric && cIdx === firstNumColIdx;
+          const isSecondaryNum = stat.isNumeric && cIdx !== firstNumColIdx;
+          const alignCls = stat.isNumeric
+            ? ` is-num${isPrimaryNum ? " is-primary-col" : " is-secondary-col"}`
+            : stat.isShortText
+              ? " is-nowrap"
+              : " is-wrap";
           const boldCls = cell.bold ? " is-best" : "";
           const sortVal =
             cell.value !== null
@@ -83,14 +91,19 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
           let inlineStyle = "";
           if (spec.heatmap && stat.isNumeric && cell.value !== null && stat.max > stat.min) {
             const norm = (cell.value - stat.min) / (stat.max - stat.min);
-            const alpha = (0.03 + norm * 0.08).toFixed(3);
-            inlineStyle = ` style="--av-cell-bg:color-mix(in srgb, var(--av-s1) ${Math.round(Number(alpha) * 100)}%, transparent)"`;
+            if (isPrimaryNum) {
+              const pct = Math.round((0.02 + norm * (spec.databars ? 0.06 : 0.09)) * 1000) / 10;
+              inlineStyle = ` style="--av-cell-bg:color-mix(in srgb, var(--av-s1) ${pct}%, transparent)"`;
+            } else {
+              const pct = Math.round((0.01 + norm * (spec.databars ? 0.035 : 0.06)) * 1000) / 10;
+              inlineStyle = ` style="--av-cell-bg:color-mix(in srgb, var(--av-ink) ${pct}%, transparent)"`;
+            }
           }
 
           let inner = esc(cell.text);
           if (spec.databars && stat.isNumeric && cell.value !== null) {
             const pct = Math.min(100, Math.max(0, (Math.abs(cell.value) / stat.absMax) * 100));
-            const barCls = cell.value < 0 ? " is-neg" : "";
+            const barCls = cell.value < 0 ? " is-neg" : isSecondaryNum ? " is-secondary-bar" : "";
             inner =
               `<span class="av-databar-cell">` +
                 `<span class="av-databar-val">${esc(cell.text)}</span>` +

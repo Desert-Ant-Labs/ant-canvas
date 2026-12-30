@@ -71,3 +71,12 @@ import Testing
     #expect(html.contains("webkit.messageHandlers.antCanvas"))
     #expect(html.contains("data-av-theme=\"dark\""))
 }
+
+@Test func palettesLoadDirectlyFromBundledEngine() {
+    let palettes = AntCanvasKit.palettes
+    #expect(palettes.count >= 6)
+    #expect(palettes.first?.id == "editorial")
+    #expect(palettes.first?.light.count == 9)
+    #expect(palettes.first?.dark.count == 9)
+    #expect(palettes.contains { $0.id == "focus" })
+}

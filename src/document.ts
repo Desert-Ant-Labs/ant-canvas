@@ -196,10 +196,16 @@ export function compileDocumentHtml(
     if (hm) {
       const level = hm[1].length;
       const text = hm[2].trim();
-      if (level === 1 && !docTitle) {
-        docTitle = text;
-        i++;
-        continue;
+      if (level === 1) {
+        if (!docTitle) {
+          docTitle = text;
+          i++;
+          continue;
+        }
+        if (text.toLowerCase() === docTitle.trim().toLowerCase()) {
+          i++;
+          continue;
+        }
       }
       const id = slugify(text);
       if (level === 2) headings.push({ id, text });

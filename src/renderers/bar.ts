@@ -1,4 +1,4 @@
-import { buildAxis, esc, escAttr, formatCompactNumber } from "../format.js";
+import { buildAxis, esc, escAttr, formatCompactNumber, normalizeUnitSpec } from "../format.js";
 import { estimateTextWidth } from "../layout.js";
 import type { RenderOptions, ResolvedTheme, VizSpec } from "../types.js";
 import { renderLegend, seriesColorVar, wrapCard } from "./chrome.js";
@@ -12,11 +12,16 @@ function commonPrefix(spec: VizSpec): string {
 
 function formatBarValueLabel(rawText: string, unit: string): string {
   const t = rawText.trim();
-  const u = unit.trim();
-  if (!t || !u) return t;
-  if (t.toLowerCase().endsWith(u.toLowerCase())) return t;
-  if (/^(%|s|ms|x|k|m|b|gb|mb|kb)$/i.test(u)) return `${t}${u}`;
-  return t;
+  if (!t || !unit.trim()) return t;
+  const norm = normalizeUnitSpec(unit);
+  let out = t;
+  if (norm.prefix && !/^[+-]?[€$£¥]/.test(out)) {
+    out = out.startsWith("-") ? `-${norm.prefix}${out.slice(1)}` : `${norm.prefix}${out}`;
+  }
+  if (norm.unit && !out.toLowerCase().endsWith(norm.unit.toLowerCase()) && /^(%|s|ms|x|k|m|b|t|gb|mb|kb)$/i.test(norm.unit)) {
+    out = `${out}${norm.unit}`;
+  }
+  return out;
 }
 
 function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
