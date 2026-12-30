@@ -53,73 +53,57 @@ export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: st
 const SERIES_LIGHT = CHART_PALETTES.editorial.light;
 const SERIES_DARK = CHART_PALETTES.editorial.dark;
 
-export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<ResolvedTheme, "palette" | "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles">> = {
-  paper: {
-    preset: "paper",
-    isDark: false,
-    font: DEFAULT_SANS,
-    mono: DEFAULT_MONO,
-    bg: "#fbfaf4",
-    surface: "#ffffff",
-    border: "rgba(28, 25, 20, 0.085)",
-    grid: "rgba(28, 25, 20, 0.06)",
-    ink: "#141311",
-    muted: "rgba(20, 19, 17, 0.54)",
-    accent: "#1c1b18",
-    positive: "#2d7a4f",
-    positiveBg: "rgba(45, 122, 79, 0.10)",
-    negative: "#b54534",
-    negativeBg: "rgba(181, 69, 52, 0.10)",
-    warning: "#a86819",
-    warningBg: "rgba(168, 104, 25, 0.11)",
-    series: [...SERIES_LIGHT],
-    radius: 14,
-    footer: "",
-  },
-  neutral: {
-    preset: "neutral",
-    isDark: false,
-    font: DEFAULT_SANS,
-    mono: DEFAULT_MONO,
-    bg: "#ffffff",
-    surface: "#ffffff",
-    border: "rgba(15, 23, 42, 0.09)",
-    grid: "rgba(15, 23, 42, 0.06)",
-    ink: "#0f172a",
-    muted: "rgba(15, 23, 42, 0.56)",
-    accent: "#0f172a",
-    positive: "#2d7a4f",
-    positiveBg: "rgba(45, 122, 79, 0.10)",
-    negative: "#b54534",
-    negativeBg: "rgba(181, 69, 52, 0.10)",
-    warning: "#a86819",
-    warningBg: "rgba(168, 104, 25, 0.11)",
-    series: [...SERIES_LIGHT],
-    radius: 12,
-    footer: "",
-  },
-  dark: {
-    preset: "dark",
-    isDark: true,
-    font: DEFAULT_SANS,
-    mono: DEFAULT_MONO,
-    bg: "#101216",
-    surface: "#171a20",
-    border: "rgba(255, 255, 255, 0.085)",
-    grid: "rgba(255, 255, 255, 0.06)",
-    ink: "#f5f4ee",
-    muted: "rgba(245, 244, 238, 0.54)",
-    accent: "#e8e7e0",
-    positive: "#6eb887",
-    positiveBg: "rgba(110, 184, 135, 0.14)",
-    negative: "#d97866",
-    negativeBg: "rgba(217, 120, 102, 0.14)",
-    warning: "#d99d4a",
-    warningBg: "rgba(217, 157, 74, 0.14)",
-    series: [...SERIES_DARK],
-    radius: 14,
-    footer: "",
-  },
+const LIGHT_PRESET: Omit<ResolvedTheme, "palette" | "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles"> = {
+  preset: "light",
+  isDark: false,
+  font: DEFAULT_SANS,
+  mono: DEFAULT_MONO,
+  bg: "#fbfaf4",
+  surface: "#ffffff",
+  border: "rgba(28, 25, 20, 0.085)",
+  grid: "rgba(28, 25, 20, 0.06)",
+  ink: "#141311",
+  muted: "rgba(20, 19, 17, 0.54)",
+  accent: "#1c1b18",
+  positive: "#2d7a4f",
+  positiveBg: "rgba(45, 122, 79, 0.10)",
+  negative: "#b54534",
+  negativeBg: "rgba(181, 69, 52, 0.10)",
+  warning: "#a86819",
+  warningBg: "rgba(168, 104, 25, 0.11)",
+  series: [...SERIES_LIGHT],
+  radius: 14,
+  footer: "",
+};
+
+const DARK_PRESET: Omit<ResolvedTheme, "palette" | "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles"> = {
+  preset: "dark",
+  isDark: true,
+  font: DEFAULT_SANS,
+  mono: DEFAULT_MONO,
+  bg: "#101216",
+  surface: "#171a20",
+  border: "rgba(255, 255, 255, 0.085)",
+  grid: "rgba(255, 255, 255, 0.06)",
+  ink: "#f5f4ee",
+  muted: "rgba(245, 244, 238, 0.54)",
+  accent: "#e8e7e0",
+  positive: "#6eb887",
+  positiveBg: "rgba(110, 184, 135, 0.14)",
+  negative: "#d97866",
+  negativeBg: "rgba(217, 120, 102, 0.14)",
+  warning: "#d99d4a",
+  warningBg: "rgba(217, 157, 74, 0.14)",
+  series: [...SERIES_DARK],
+  radius: 14,
+  footer: "",
+};
+
+export const THEME_PRESETS: Record<"light" | "dark" | "paper" | "neutral", Omit<ResolvedTheme, "palette" | "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles">> = {
+  light: LIGHT_PRESET,
+  dark: DARK_PRESET,
+  paper: LIGHT_PRESET,
+  neutral: LIGHT_PRESET,
 };
 
 interface RGB {
@@ -300,10 +284,14 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
     }
   }
 
-  const requestedPreset: ThemePresetName = merged.preset || "paper";
-  const baseKey: Exclude<ThemePresetName, "auto"> =
-    requestedPreset === "auto" ? (preferDark ? "dark" : "paper") : requestedPreset;
-  const base = THEME_PRESETS[baseKey] || THEME_PRESETS.paper;
+  const requestedPreset: ThemePresetName = merged.preset || "light";
+  const baseKey: "light" | "dark" =
+    requestedPreset === "auto"
+      ? (preferDark ? "dark" : "light")
+      : requestedPreset === "dark"
+        ? "dark"
+        : "light";
+  const base = THEME_PRESETS[baseKey];
 
   const bg = merged.bg || base.bg;
   const isDark = merged.bg ? luminance(bg) < 0.28 : base.isDark;
@@ -366,16 +354,8 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
 
 /** Emit inline CSS custom property declarations for a resolved theme. */
 export function themeToCssVars(theme: ResolvedTheme): string {
-  const well = theme.isDark
-    ? "#13161b"
-    : theme.preset === "neutral"
-      ? "#f8fafc"
-      : "#f6f5ef";
-  const fill = theme.isDark
-    ? "rgba(255, 255, 255, 0.065)"
-    : theme.preset === "neutral"
-      ? "rgba(15, 23, 42, 0.045)"
-      : "rgba(28, 25, 20, 0.042)";
+  const well = theme.isDark ? "#13161b" : "#f6f5ef";
+  const fill = theme.isDark ? "rgba(255, 255, 255, 0.065)" : "rgba(28, 25, 20, 0.042)";
   const vars: Array<[string, string]> = [
     ["--av-font", theme.font],
     ["--av-mono", theme.mono],

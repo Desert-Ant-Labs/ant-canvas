@@ -26,7 +26,8 @@ export type CanonicalVizType =
   | "callout"
   | "grid";
 
-export type ThemePresetName = "paper" | "neutral" | "dark" | "auto";
+/** Surface mode: `light` (default Paper), `dark`, or `auto` (`paper` and `neutral` alias `light`). */
+export type ThemePresetName = "light" | "dark" | "auto" | "paper" | "neutral";
 
 export type ChartPaletteName = "editorial" | "focus" | "sage" | "slate" | "terracotta" | "mono";
 

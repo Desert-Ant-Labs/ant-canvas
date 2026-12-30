@@ -1,4 +1,4 @@
-import { parseDateMs, parseNumericCell } from "./format.js";
+import { humanizeLabel, parseDateMs, parseNumericCell } from "./format.js";
 import type {
   CanonicalVizType,
   ParsedCell,
@@ -125,7 +125,7 @@ function jsonObjectToSource(raw: string): string | null {
 }
 
 const VALID_FRONTIERS = new Set(["up-left", "up-right", "down-left", "down-right"]);
-const VALID_PRESETS = new Set<ThemePresetName>(["paper", "neutral", "dark", "auto"]);
+const VALID_PRESETS = new Set<ThemePresetName>(["light", "dark", "auto", "paper", "neutral"]);
 const VALID_TONES = new Set(["info", "note", "positive", "warning"]);
 
 function parseBool(v: string | undefined, fallback: boolean): boolean {
@@ -383,7 +383,7 @@ export function validateViz(source: string): ValidationResult {
           issues.push({
             line: lineNo,
             severity: "warning",
-            message: `Unknown theme preset "${v}". Use paper, neutral, dark, or auto.`,
+            message: `Unknown theme preset "${v}". Use light, dark, or auto.`,
           });
         }
       } else if (k === "accent") {
@@ -619,8 +619,10 @@ export function validateViz(source: string): ValidationResult {
     return { valid: false, issues };
   }
 
-  const rowHeader = headRow[0];
-  const headers = headRow.slice(1);
+  const keepRawLabels = parseBool(opts.raw_labels ?? opts.rawlabels, false) || !parseBool(opts.humanize, true);
+  const fmtHeader = (s: string) => (keepRawLabels ? s : humanizeLabel(s));
+  const rowHeader = fmtHeader(headRow[0]);
+  const headers = headRow.slice(1).map(fmtHeader);
   const rows: ParsedRow[] = matrix.slice(1).map((r) => {
     const { label, sub } = splitLabelAndSub(r[0] ?? "");
     const cells = headers.map((_, idx) => buildCell(r[idx + 1] ?? ""));
@@ -666,8 +668,8 @@ export function validateViz(source: string): ValidationResult {
     footer: footers,
     unit,
     xunit: opts.xunit || "",
-    xLabel: opts.x || opts.xlabel || "",
-    yLabel: opts.y || opts.ylabel || "",
+    xLabel: fmtHeader(opts.x || opts.xlabel || ""),
+    yLabel: fmtHeader(opts.y || opts.ylabel || ""),
     scale: (opts.scale || "").toLowerCase() === "log" ? "log" : "linear",
     xscale: (opts.xscale || "").toLowerCase() === "log" ? "log" : "linear",
     min: parseOptionalNumber(opts.min),

@@ -412,4 +412,23 @@ title: Severity Mix
   assert.ok(!nearDup.includes("<h1 id="), "Prefix-matching leading H1 should be stripped");
   const mixedBar = renderCanvas(`type: bar\nunit: €K\n| Region | Revenue | Achievement |\n| EMEA | 342 | +10.3% |`);
   assert.ok(mixedBar.includes("+10.3%") && !mixedBar.includes("\u20ac+10.3%K"), "Percent cell must not be wrapped in currency unit");
+
+  // 7. Snake_case headers humanize by default and respect raw_labels: true
+  const humSpec = validateViz(`type: line\nx: Memory_GB\ny: Pass_Rate_Pct\n| Month | On_Device_USD | Self_Hosted_GPU_USD |\n| M1 | 0 | 980 |\n| M2 | 0 | 1960 |`);
+  assert.equal(humSpec.valid, true);
+  assert.deepEqual(humSpec.spec.headers, ["On Device USD", "Self Hosted GPU USD"]);
+  assert.equal(humSpec.spec.xLabel, "Memory GB");
+  assert.equal(humSpec.spec.yLabel, "Pass Rate %");
+
+  const rawSpec = validateViz(`type: table\nraw_labels: true\n| Incident_ID | Root_Cause |\n| INC-1 | timeout |`);
+  assert.equal(rawSpec.valid, true);
+  assert.equal(rawSpec.spec.rowHeader, "Incident_ID");
+  assert.deepEqual(rawSpec.spec.headers, ["Root_Cause"]);
+
+  // 8. Simplified light (Paper default) / dark surface presets
+  const lightTheme = resolveTheme([{ preset: "light" }]);
+  assert.equal(lightTheme.bg, "#fbfaf4");
+  assert.equal(lightTheme.isDark, false);
+  const darkTheme = resolveTheme([{ preset: "dark" }]);
+  assert.equal(darkTheme.isDark, true);
 });

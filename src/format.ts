@@ -30,6 +30,27 @@ export function slugify(text: string): string {
   );
 }
 
+/**
+ * Turn raw snake_case CSV column headers (e.g. `Self_Hosted_GPU_USD`, `Pass_Rate_Pct`,
+ * `root_cause`) into clean human-readable labels while leaving ordinary prose, paths,
+ * filenames, and parenthesized strings untouched.
+ */
+export function humanizeLabel(raw: string): string {
+  const s = String(raw ?? "").trim();
+  if (!s || !s.includes("_") || /\s/.test(s) || s.startsWith("_") || /[\/\\().]/.test(s)) {
+    return s;
+  }
+  const parts = s.split("_").filter(Boolean);
+  if (parts.length < 2) return s;
+  return parts
+    .map((part, idx) => {
+      if (idx === parts.length - 1 && /^pct$/i.test(part)) return "%";
+      if (/^[a-z]+$/.test(part)) return part[0].toUpperCase() + part.slice(1);
+      return part;
+    })
+    .join(" ");
+}
+
 export interface NumericParse {
   value: number | null;
   prefix: string;

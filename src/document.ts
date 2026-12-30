@@ -19,6 +19,7 @@ export interface FrontmatterResult {
     author?: string;
     date?: string;
     image?: string;
+    toc?: string;
     theme?: ThemeInput;
   };
   body: string;
@@ -64,6 +65,7 @@ export function parseDocumentFrontmatter(markdown: string): FrontmatterResult {
       else if (k === "author") meta.author = v;
       else if (k === "date") meta.date = v;
       else if (k === "image" || k === "og_image" || k === "og-image") meta.image = v;
+      else if (k === "toc") meta.toc = v;
       else if (k === "theme" && v) {
         theme.preset = v as ThemePresetName;
         hasTheme = true;
