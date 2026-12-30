@@ -1,6 +1,6 @@
 import { esc } from "../format.js";
 import type { RenderOptions, ResolvedTheme, VizSpec } from "../types.js";
-import { wrapCard } from "./chrome.js";
+import { nextId, wrapCard } from "./chrome.js";
 
 function parseSparkline(raw: string): number[] {
   return String(raw || "")
@@ -9,30 +9,64 @@ function parseSparkline(raw: string): number[] {
     .filter((n) => Number.isFinite(n));
 }
 
-function renderSparklineSvg(values: number[], tone: "positive" | "negative" | "neutral"): string {
+function smoothPath(pts: Array<[number, number]>): string {
+  if (pts.length < 2) return "";
+  if (pts.length === 2) {
+    return `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)} L${pts[1][0].toFixed(1)},${pts[1][1].toFixed(1)}`;
+  }
+  const d = [`M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d.push(
+      `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
+    );
+  }
+  return d.join(" ");
+}
+
+function renderSparklineSvg(values: number[], tone: "positive" | "negative" | "neutral", idPrefix: string): string {
   if (values.length < 2) return "";
-  const w = 96;
-  const h = 28;
-  const pad = 3;
+  const w = 240;
+  const h = 54;
+  const padT = 8;
+  const padB = 6;
+  const padR = 6;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(1e-9, max - min);
-  const pts = values.map((v, i) => {
-    const x = pad + (i / (values.length - 1)) * (w - pad * 2);
-    const y = h - pad - ((v - min) / span) * (h - pad * 2);
-    return [x, y] as const;
+  const pts: Array<[number, number]> = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * (w - padR);
+    const y = h - padB - ((v - min) / span) * (h - padT - padB);
+    return [x, y];
   });
-  const d = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${d} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+  const d = smoothPath(pts);
+  const last = pts[pts.length - 1];
+  const area = `${d} L${last[0].toFixed(1)},${h} L0,${h} Z`;
   const stroke =
     tone === "positive" ? "var(--av-positive)" : tone === "negative" ? "var(--av-negative)" : "var(--av-accent)";
-  const last = pts[pts.length - 1];
+  const gradId = nextId(idPrefix);
+
   return (
-    `<svg class="av-kpi-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">` +
-      `<path d="${area}" fill="${stroke}" fill-opacity="0.12"/>` +
-      `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
-      `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.5" fill="${stroke}"/>` +
-    `</svg>`
+    `<div class="av-kpi-spark-wrap" aria-hidden="true">` +
+      `<svg class="av-kpi-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+        `<defs>` +
+          `<linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">` +
+            `<stop offset="0%" stop-color="${stroke}" stop-opacity="0.24"/>` +
+            `<stop offset="100%" stop-color="${stroke}" stop-opacity="0.01"/>` +
+          `</linearGradient>` +
+        `</defs>` +
+        `<path d="${area}" fill="url(#${gradId})"/>` +
+        `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="2.1" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `</svg>` +
+      `<span class="av-kpi-spark-dot is-${tone}" style="top:${((last[1] / h) * 100).toFixed(1)}%"></span>` +
+    `</div>`
   );
 }
 
@@ -68,21 +102,20 @@ export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
           ? `<span class="av-kpi-delta is-${tone}">${esc(deltaText)}</span>`
           : "";
 
-      const sparkHtml = sparkVals.length >= 2 ? renderSparklineSvg(sparkVals, tone) : "";
+      const sparkHtml = sparkVals.length >= 2 ? renderSparklineSvg(sparkVals, tone, opts?.idPrefix || "av-sp") : "";
+      const hasSparkCls = sparkHtml ? " has-spark" : "";
 
       return (
-        `<div class="av-kpi-tile">` +
-          `<div class="av-kpi-label">${esc(row.label)}</div>` +
-          `<div class="av-kpi-mid">` +
-            `<div class="av-kpi-val">${esc(valCell?.text || "")}</div>` +
-            sparkHtml +
+        `<div class="av-kpi-tile${hasSparkCls}">` +
+          `<div class="av-kpi-copy">` +
+            `<div class="av-kpi-label">${esc(row.label)}</div>` +
+            `<div class="av-kpi-mid">` +
+              `<div class="av-kpi-val">${esc(valCell?.text || "")}</div>` +
+              deltaBadge +
+            `</div>` +
+            (extraSub ? `<div class="av-kpi-sub">${esc(extraSub)}</div>` : "") +
           `</div>` +
-          (deltaBadge || extraSub
-            ? `<div class="av-kpi-foot">` +
-                deltaBadge +
-                (extraSub ? `<span class="av-kpi-sub">${esc(extraSub)}</span>` : "") +
-              `</div>`
-            : "") +
+          sparkHtml +
         `</div>`
       );
     })
