@@ -157,7 +157,7 @@ export function wrapCard(opts: {
       ? `<pre class="av-source" hidden><code>${esc(spec.rawSource.trim())}</code></pre>`
       : "";
 
-  const styleVars = themeToCssVars(theme);
+  const styleVars = renderOptions?.inheritTheme && !spec.theme ? "" : themeToCssVars(theme);
   const darkAttr = theme.isDark ? "dark" : "light";
 
   return (
@@ -165,7 +165,8 @@ export function wrapCard(opts: {
       (exp.csv ? ` data-av-csv="${escAttr(exp.csv)}"` : "") +
       (exp.tsv ? ` data-av-tsv="${escAttr(exp.tsv)}"` : "") +
       (exp.md ? ` data-av-md="${escAttr(exp.md)}"` : "") +
-      ` style="${escAttr(styleVars)}">` +
+      (styleVars ? ` style="${escAttr(styleVars)}"` : "") +
+      `>` +
       headHtml +
       legendHtml +
       `<div class="av-body">${bodyHtml}</div>` +

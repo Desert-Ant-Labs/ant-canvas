@@ -209,6 +209,8 @@ title: Revenue by Region
   assert.ok(html.includes("--av-accent:#7c3aed"));
   assert.ok(html.includes("Confidential - Acme Corp"));
   assert.ok(html.includes("av-doc-toc"), "Should include TOC for 3 h2 headings");
+  assert.ok(html.includes('property="og:title"'), "Should include Open Graph title tag");
+  assert.ok(html.includes('name="twitter:card"'), "Should include Twitter Card meta tag");
   assert.ok(!html.includes("javascript:alert"), "Must block javascript: URLs");
   assert.ok(!/https?:\/\/cdn\.|fonts\.googleapis\.com|unpkg\.com|jsdelivr\.net/i.test(html), "Must have zero external CDN references");
 });

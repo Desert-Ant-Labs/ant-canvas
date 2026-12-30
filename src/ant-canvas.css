@@ -3,7 +3,7 @@
  * Token-driven, container-responsive, zero external dependencies, print-ready.
  * ========================================================================== */
 
-.av-card {
+:root {
   --av-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --av-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
   --av-bg: #fbfaf4;
@@ -23,11 +23,13 @@
   --av-warning: #b86e00;
   --av-warning-bg: rgba(184, 110, 0, 0.11);
   --av-radius: 14px;
+}
 
+.av-card {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  margin: 18px 0;
+  margin: 26px 0;
   padding: 20px 22px 18px;
   border-radius: var(--av-radius);
   border: 1px solid var(--av-border);
@@ -58,9 +60,14 @@
   box-shadow: none;
 }
 
+.av-card.av-type-grid,
+.av-card.av-type-kpi {
+  margin: 34px 0;
+}
+
 .av-card.av-type-grid > .av-head,
 .av-card.av-type-kpi > .av-head {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .av-card.av-type-kpi .av-kpi-tile {
@@ -334,17 +341,25 @@
 .av-val,
 .av-val-sm,
 .av-inbar {
-  font-family: var(--av-mono);
+  font-family: var(--av-font);
   font-variant-numeric: tabular-nums;
 }
 
 .av-val {
   fill: var(--av-ink);
   font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .av-val.is-primary {
+  fill: var(--av-ink);
   font-weight: 600;
+}
+
+.av-val.is-secondary {
+  fill: var(--av-muted);
+  font-weight: 450;
 }
 
 .av-val.is-muted {
@@ -353,7 +368,8 @@
 
 .av-val-sm {
   fill: var(--av-muted);
-  font-size: 10.5px;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .av-val-sm.is-primary {

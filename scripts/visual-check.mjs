@@ -309,13 +309,16 @@ try {
       const legPressed = legBtn.getAttribute("aria-pressed");
       legBtn.click();
 
-      // Test dark/light theme toggle button
+      // Test dark/light theme toggle button updates BOTH document and cards
       const tBtn = document.getElementById("av-theme-toggle");
+      const cardEl = document.querySelector(".av-card.av-type-table");
+      const bgBefore = cardEl ? getComputedStyle(cardEl).backgroundColor : "";
       tBtn.click();
       const themeAfter = document.documentElement.dataset.avTheme;
+      const bgAfter = cardEl ? getComputedStyle(cardEl).backgroundColor : "";
       tBtn.click();
 
-      return { cards, hydrated, beforeCount, filteredCount, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, themeAfter };
+      return { cards, hydrated, beforeCount, filteredCount, restoredCount, firstAfterDesc, firstAfterAsc, legPressed, themeAfter, bgBefore, bgAfter };
     })()`,
   });
 
@@ -330,6 +333,7 @@ try {
   if (!(r.firstAfterDesc > r.firstAfterAsc)) throw new Error(`Numeric sort failed: desc=${r.firstAfterDesc}, asc=${r.firstAfterAsc}`);
   if (r.legPressed !== "true") throw new Error("Legend toggle failed");
   if (r.themeAfter !== "dark") throw new Error(`Theme toggle failed: ${r.themeAfter}`);
+  if (!r.bgBefore || r.bgBefore === r.bgAfter) throw new Error(`Theme toggle did not update card surface color: before=${r.bgBefore}, after=${r.bgAfter}`);
 
   // True 390px mobile viewport emulation check (avoids macOS Chromium min-window-width clamping)
   await send("Emulation.setDeviceMetricsOverride", {

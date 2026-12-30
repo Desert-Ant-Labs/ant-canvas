@@ -15,8 +15,10 @@ export interface FrontmatterResult {
   meta: {
     title?: string;
     subtitle?: string;
+    description?: string;
     author?: string;
     date?: string;
+    image?: string;
     theme?: ThemeInput;
   };
   body: string;
@@ -58,8 +60,10 @@ export function parseDocumentFrontmatter(markdown: string): FrontmatterResult {
       inTheme = k === "theme" && !v;
       if (k === "title") meta.title = v;
       else if (k === "subtitle" || k === "sub") meta.subtitle = v;
+      else if (k === "description" || k === "desc") meta.description = v;
       else if (k === "author") meta.author = v;
       else if (k === "date") meta.date = v;
+      else if (k === "image" || k === "og_image" || k === "og-image") meta.image = v;
       else if (k === "theme" && v) {
         theme.preset = v as ThemePresetName;
         hasTheme = true;
@@ -132,7 +136,8 @@ export function compileDocumentHtml(
   const { meta, body } = parseDocumentFrontmatter(markdown);
   const cascade = [...(opts.themeCascade || []), opts.theme, meta.theme];
   const theme = resolveTheme(cascade, false);
-  const darkTheme = resolveTheme([...cascade, { preset: "dark" }], true);
+  const lightTheme = theme.isDark ? resolveTheme([...cascade, { preset: "paper" }], false) : theme;
+  const darkTheme = theme.isDark ? theme : resolveTheme([...cascade, { preset: "dark" }], true);
 
   const lines = body.split("\n");
   const blocks: string[] = [];
@@ -164,7 +169,7 @@ export function compileDocumentHtml(
       if (i < lines.length) i++;
       const raw = buf.join("\n");
       if (lang === "canvas" || lang === "viz" || lang === "chart") {
-        blocks.push(renderVizFn(raw, { themeCascade: cascade, includeSource: true, showThemeFooter: false }));
+        blocks.push(renderVizFn(raw, { themeCascade: cascade, includeSource: true, showThemeFooter: false, inheritTheme: true }));
       } else {
         blocks.push(
           `<div class="av-doc-code">` +
@@ -218,7 +223,7 @@ export function compileDocumentHtml(
         tLines.push(lines[i]);
         i++;
       }
-      blocks.push(renderVizFn(`type: table\n${tLines.join("\n")}`, { themeCascade: cascade, includeSource: false, showThemeFooter: false }));
+      blocks.push(renderVizFn(`type: table\n${tLines.join("\n")}`, { themeCascade: cascade, includeSource: false, showThemeFooter: false, inheritTheme: true }));
       continue;
     }
 
@@ -255,8 +260,10 @@ export function compileDocumentHtml(
 
   const finalTitle = docTitle || "Report";
   const subtitle = opts.subtitle || meta.subtitle || "";
+  const description = meta.description || subtitle || finalTitle;
   const author = opts.author || meta.author || "";
   const date = opts.date || meta.date || "";
+  const ogImage = meta.image ? safeHref(meta.image) : null;
   const metaParts = [author, date].filter(Boolean);
 
   const showToc = opts.toc !== false && headings.length >= 3;
@@ -267,16 +274,16 @@ export function compileDocumentHtml(
       `</nav>`
     : "";
 
+  const initialTheme = theme.isDark ? "dark" : "light";
   const toggleBtn =
     opts.themeToggle !== false
-      ? `<button class="av-doc-btn" id="av-theme-toggle" type="button" title="Toggle light or dark mode">Theme</button>`
+      ? `<button class="av-doc-btn" id="av-theme-toggle" type="button" title="Switch light or dark theme">${initialTheme === "dark" ? "Light" : "Dark"}</button>`
       : "";
   const printBtn = `<button class="av-doc-btn" id="av-print-btn" type="button" title="Print or save PDF">Print / PDF</button>`;
 
-  const lightVars = themeToCssVars(theme);
+  const lightVars = themeToCssVars(lightTheme);
   const darkVars = themeToCssVars(darkTheme);
   const fontFace = themeFontFaceCSS(theme);
-  const initialTheme = theme.isDark ? "dark" : "light";
 
   const closeScript = `${String.fromCharCode(60)}/script>`;
   const inlineCss = opts.cssText || "";
@@ -293,6 +300,7 @@ export function compileDocumentHtml(
     tBtn.addEventListener("click", function() {
       var next = html.dataset.avTheme === "dark" ? "light" : "dark";
       html.dataset.avTheme = next;
+      tBtn.textContent = next === "dark" ? "Light" : "Dark";
       document.querySelectorAll("[data-av-root]").forEach(function(el) { el.dataset.avTheme = next; });
     });
   }
@@ -301,6 +309,20 @@ export function compileDocumentHtml(
 })();
 ${closeScript}`;
 
+  const ogTags = [
+    `<meta name="description" content="${escAttr(description)}">`,
+    author ? `<meta name="author" content="${escAttr(author)}">` : "",
+    `<meta name="theme-color" content="${escAttr(theme.bg)}">`,
+    `<meta property="og:type" content="article">`,
+    `<meta property="og:title" content="${escAttr(finalTitle)}">`,
+    `<meta property="og:description" content="${escAttr(description)}">`,
+    ogImage ? `<meta property="og:image" content="${escAttr(ogImage)}">` : "",
+    `<meta name="twitter:card" content="${ogImage ? "summary_large_image" : "summary"}">`,
+    `<meta name="twitter:title" content="${escAttr(finalTitle)}">`,
+    `<meta name="twitter:description" content="${escAttr(description)}">`,
+    ogImage ? `<meta name="twitter:image" content="${escAttr(ogImage)}">` : "",
+  ].filter(Boolean).join("\n");
+
   return `<!doctype html>
 <html lang="en" data-av-theme="${initialTheme}">
 <head>
@@ -308,6 +330,7 @@ ${closeScript}`;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${esc(finalTitle)}</title>
+${ogTags}
 <style>
 ${fontFace}
 :root, html[data-av-theme="light"] { ${lightVars}; }

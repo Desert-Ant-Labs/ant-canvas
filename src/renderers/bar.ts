@@ -10,6 +10,15 @@ function commonPrefix(spec: VizSpec): string {
   return prefixes.size === 1 ? [...prefixes][0] : "";
 }
 
+function formatBarValueLabel(rawText: string, unit: string): string {
+  const t = rawText.trim();
+  const u = unit.trim();
+  if (!t || !u) return t;
+  if (t.toLowerCase().endsWith(u.toLowerCase())) return t;
+  if (/^(%|s|ms|x|k|m|b|gb|mb|kb)$/i.test(u)) return `${t}${u}`;
+  return t;
+}
+
 function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
   const nSeries = spec.headers.length;
   const stacked = spec.stacked && nSeries > 1;
@@ -54,10 +63,10 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
     Math.max(76, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 18))
   );
   const maxValW = Math.min(
-    compact ? 72 : 110,
+    compact ? 76 : 116,
     Math.max(
-      46,
-      ...spec.rows.flatMap((r) => r.cells.map((c) => estimateTextWidth(c.text, 11.5, true) + 12))
+      50,
+      ...spec.rows.flatMap((r) => r.cells.map((c) => estimateTextWidth(formatBarValueLabel(c.text, spec.unit), 11.5) + 14))
     )
   );
 
@@ -68,10 +77,10 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
   const padB = 30;
   const plotW = Math.max(170, W - padL - padR);
 
-  const barH = stacked ? 24 : nSeries === 1 ? 22 : nSeries === 2 ? 14 : 11;
-  const barGap = stacked ? 0 : 3;
-  const groupH = stacked ? Math.max(32, barH + 8) : Math.max(30, nSeries * barH + (nSeries - 1) * barGap);
-  const rowGap = 14;
+  const barH = stacked ? 24 : nSeries === 1 ? 22 : nSeries === 2 ? 15 : 12;
+  const barGap = stacked ? 0 : 4;
+  const groupH = stacked ? Math.max(34, barH + 8) : Math.max(32, nSeries * barH + (nSeries - 1) * barGap);
+  const rowGap = 18;
   const plotH = spec.rows.length * groupH + Math.max(0, spec.rows.length - 1) * rowGap;
   const H = padT + plotH + padB;
 
@@ -175,10 +184,12 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
         svg.push(
           `<rect class="av-bar" data-series-idx="${sIdx}" data-tip="${escAttr(tip)}" x="${leftX.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH}" rx="${barRx}" fill="${fill}"/>`
         );
-        const valX = cell.value >= 0 ? leftX + bw + 7 : leftX - 7;
+        const valX = cell.value >= 0 ? leftX + bw + 8 : leftX - 8;
         const anchor = cell.value >= 0 ? "start" : "end";
+        const valLabel = formatBarValueLabel(cell.text, spec.unit);
+        const valCls = nSeries > 1 && sIdx > 0 ? " is-secondary" : " is-primary";
         svg.push(
-          `<text class="av-val${sIdx === 0 ? " is-primary" : ""}" data-series-idx="${sIdx}" x="${valX.toFixed(1)}" y="${(by + barH / 2 + 3.8).toFixed(1)}" text-anchor="${anchor}">${esc(cell.text)}</text>`
+          `<text class="av-val${valCls}" data-series-idx="${sIdx}" x="${valX.toFixed(1)}" y="${(by + barH / 2 + 4).toFixed(1)}" text-anchor="${anchor}">${esc(valLabel)}</text>`
         );
       });
     }
@@ -323,8 +334,9 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
         );
         if (nSeries <= 3 && maxBarW >= 18) {
           const ly = cell.value >= 0 ? topY - 6 : topY + bh + 12;
+          const colLabel = formatBarValueLabel(cell.text, spec.unit);
           svg.push(
-            `<text class="av-val-sm${sIdx === 0 ? " is-primary" : ""}" data-series-idx="${sIdx}" x="${(bx + maxBarW / 2).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(cell.text)}</text>`
+            `<text class="av-val-sm${sIdx === 0 ? " is-primary" : ""}" data-series-idx="${sIdx}" x="${(bx + maxBarW / 2).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(colLabel)}</text>`
           );
         }
       });

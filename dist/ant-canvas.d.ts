@@ -156,6 +156,8 @@ export interface RenderOptions {
   showThemeFooter?: boolean;
   /** Compact coordinate geometry for side-by-side multi-panel grid cells so text stays crisp at 1:1 scale. */
   compact?: boolean;
+  /** Inherit theme CSS variables from the host document's `:root` so live light/dark toggling updates every card. */
+  inheritTheme?: boolean;
 }
 
 export interface DocumentOptions {
