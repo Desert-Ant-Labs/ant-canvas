@@ -13,8 +13,8 @@ const DEFAULT_MONO =
 export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
   editorial: {
     label: "Editorial",
-    light: ["#1c1b18", "#5c7a7c", "#8ea094", "#b5b3ac", "#cac8c1", "#dfddd6", "#96948d", "#c2bdb4", "#d8d4cc"],
-    dark: ["#e8e6dd", "#8ea396", "#5e737c", "#484f58", "#3b414a", "#30353d", "#707780", "#67635d", "#514e4a"],
+    light: ["#2a626b", "#6c8f92", "#9eb3ad", "#bdbbb3", "#cfcdc6", "#e1dfd8", "#9c9a92", "#c7c2b9", "#dbd7cf"],
+    dark: ["#6ba6ad", "#8ea699", "#586e75", "#484f58", "#3b414a", "#30353d", "#707780", "#67635d", "#514e4a"],
   },
   sage: {
     label: "Sage",
