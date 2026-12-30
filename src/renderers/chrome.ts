@@ -10,11 +10,11 @@ export function nextId(prefix = "av"): string {
 }
 
 export function seriesColorVar(idx: number): string {
-  return `var(--av-s${(idx % 6) + 1})`;
+  return `var(--av-s${(idx % 9) + 1})`;
 }
 
 export function seriesInkVar(idx: number): string {
-  return `var(--av-s${(idx % 6) + 1}-ink)`;
+  return `var(--av-s${(idx % 9) + 1}-ink)`;
 }
 
 export function renderLegend(names: string[], highlight = ""): string {

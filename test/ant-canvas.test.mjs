@@ -86,8 +86,19 @@ test("theme cascade overrides preset, fonts, accent, and guarantees WCAG contras
   assert.equal(t.font, "Georgia, serif");
   assert.equal(t.radius, 12);
   assert.equal(t.footer, "Acme Internal");
-  assert.equal(t.series.length, 6);
+  assert.equal(t.series.length, 9);
   assert.equal(t.series[0], "#2563eb");
+
+  // Named muted palettes and explicit role overrides (primary / secondary / tertiary / others)
+  const slate = resolveTheme([{ preset: "dark", palette: "slate" }]);
+  assert.equal(slate.palette, "slate");
+  assert.equal(slate.series.length, 9);
+  const customRoles = resolveTheme([{ primary: "#112233", secondary: "#445566", tertiary: "#778899", others: ["#aaaaaa", "#cccccc"] }]);
+  assert.equal(customRoles.series[0], "#112233");
+  assert.equal(customRoles.series[1], "#445566");
+  assert.equal(customRoles.series[2], "#778899");
+  assert.equal(customRoles.series[3], "#aaaaaa");
+  assert.equal(customRoles.series[4], "#cccccc");
 
   // WCAG contrast solver guarantees readable text on both light and dark custom colors
   assert.equal(contrastingInk("#ffff00"), "#111413");
@@ -99,9 +110,9 @@ test("theme cascade overrides preset, fonts, accent, and guarantees WCAG contras
   assert.equal(safe.accent, "#181b20");
   assert.ok(!safe.font.includes(";"));
 
-  // Single-accent derivation returns 6 distinct colors
+  // Single-accent derivation returns 9 distinct colors
   const derived = deriveSeriesFromAccent("#7c3aed", false);
-  assert.equal(new Set(derived).size, 6);
+  assert.equal(new Set(derived).size, 9);
 });
 
 test("every primitive renders clean, XSS-escaped markup", () => {

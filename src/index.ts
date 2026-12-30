@@ -10,11 +10,12 @@ import { renderLineOrArea } from "./renderers/line.js";
 import { renderScatter } from "./renderers/scatter.js";
 import { renderTable } from "./renderers/table.js";
 import { hydrateAll, hydrateCard, renderStreamingSkeleton } from "./runtime.js";
-import { contrastRatio, contrastingInk, deriveSeriesFromAccent, resolveTheme, THEME_PRESETS, themeToCssVars } from "./theme.js";
+import { CHART_PALETTES, contrastRatio, contrastingInk, deriveSeriesFromAccent, resolveTheme, THEME_PRESETS, themeToCssVars } from "./theme.js";
 import type { DocumentOptions, RenderOptions, ThemeInput, VizSpec } from "./types.js";
 
 export type * from "./types.js";
 export {
+  CHART_PALETTES,
   contrastRatio,
   contrastingInk,
   deriveSeriesFromAccent,
@@ -176,6 +177,7 @@ export const AntCanvas = {
   resolveTheme,
   themeToCssVars,
   THEME_PRESETS,
+  CHART_PALETTES,
   bar,
   column,
   line,

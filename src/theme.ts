@@ -1,15 +1,47 @@
-import type { ResolvedTheme, ThemeInput, ThemePresetName } from "./types.js";
+import type { ChartPaletteName, ResolvedTheme, ThemeInput, ThemePresetName } from "./types.js";
 
 const DEFAULT_SANS =
   '-apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const DEFAULT_MONO =
   '"JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
-/** Perceptually balanced, modern multi-series palettes tuned for light and dark surfaces. */
-const SERIES_LIGHT = ["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#e11d48", "#64748b"];
-const SERIES_DARK = ["#60a5fa", "#2dd4bf", "#fbbf24", "#a78bfa", "#fb7185", "#94a3b8"];
+/**
+ * Communicative muted color hierarchies:
+ * [0] primary (subject), [1] secondary (key comparison), [2] tertiary,
+ * [3..8] other 1..6 (calibrated muted stones/neutrals that recede cleanly).
+ */
+export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
+  editorial: {
+    label: "Editorial",
+    light: ["#181c20", "#5c7c82", "#8ea196", "#b0b5b2", "#c5c9c7", "#d8dcda", "#8f969c", "#bfb9ae", "#d6d2c9"],
+    dark: ["#e8e6dd", "#8ea396", "#5e737c", "#484f58", "#3b414a", "#30353d", "#707780", "#67635d", "#514e4a"],
+  },
+  sage: {
+    label: "Sage",
+    light: ["#2d4a3e", "#68877a", "#9db2a7", "#b6bcb8", "#cacfca", "#dde0dd", "#8d9691", "#c2bdb4", "#d7d3cb"],
+    dark: ["#adb49c", "#6e8a7d", "#4e635a", "#464d4b", "#3a403f", "#2f3433", "#717976", "#65625c", "#504e49"],
+  },
+  slate: {
+    label: "Slate",
+    light: ["#274463", "#617d99", "#95abc0", "#b4bcc4", "#c9cfd6", "#dce0e5", "#8995a3", "#bebbb5", "#d5d2cd"],
+    dark: ["#93b4d4", "#5f7a96", "#475b70", "#444b54", "#383e47", "#2e333b", "#6f7985", "#636260", "#4f4e4c"],
+  },
+  terracotta: {
+    label: "Terracotta",
+    light: ["#9a4b39", "#8c7b70", "#b8aba0", "#c4beb6", "#d4d0ca", "#e3e0dc", "#948b83", "#a89f96", "#cdc7bf"],
+    dark: ["#d4836e", "#918075", "#665c55", "#4c4846", "#3e3b3a", "#323030", "#78726e", "#66615d", "#524e4b"],
+  },
+  mono: {
+    label: "Monochrome",
+    light: ["#14171a", "#4c535a", "#7d848b", "#a3a9af", "#bfc4c9", "#d6dade", "#666d74", "#91979e", "#cbd0d4"],
+    dark: ["#ecebe4", "#a8abb0", "#787d84", "#585e66", "#454b52", "#363b42", "#8c9198", "#696e75", "#4d535a"],
+  },
+};
 
-export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<ResolvedTheme, "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles">> = {
+const SERIES_LIGHT = CHART_PALETTES.editorial.light;
+const SERIES_DARK = CHART_PALETTES.editorial.dark;
+
+export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<ResolvedTheme, "palette" | "accentSoft" | "inkOnAccent" | "seriesInk" | "fontFiles">> = {
   paper: {
     preset: "paper",
     isDark: false,
@@ -22,12 +54,12 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     ink: "#0e1113",
     muted: "rgba(14, 17, 19, 0.54)",
     accent: "#181b20",
-    positive: "#16a34a",
-    positiveBg: "rgba(22, 163, 74, 0.10)",
-    negative: "#dc2626",
-    negativeBg: "rgba(220, 38, 38, 0.10)",
-    warning: "#d97706",
-    warningBg: "rgba(217, 119, 6, 0.11)",
+    positive: "#2d7a4f",
+    positiveBg: "rgba(45, 122, 79, 0.10)",
+    negative: "#b54534",
+    negativeBg: "rgba(181, 69, 52, 0.10)",
+    warning: "#a86819",
+    warningBg: "rgba(168, 104, 25, 0.11)",
     series: [...SERIES_LIGHT],
     radius: 14,
     footer: "",
@@ -44,12 +76,12 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     ink: "#0f172a",
     muted: "rgba(15, 23, 42, 0.56)",
     accent: "#0f172a",
-    positive: "#16a34a",
-    positiveBg: "rgba(22, 163, 74, 0.10)",
-    negative: "#dc2626",
-    negativeBg: "rgba(220, 38, 38, 0.10)",
-    warning: "#d97706",
-    warningBg: "rgba(217, 119, 6, 0.11)",
+    positive: "#2d7a4f",
+    positiveBg: "rgba(45, 122, 79, 0.10)",
+    negative: "#b54534",
+    negativeBg: "rgba(181, 69, 52, 0.10)",
+    warning: "#a86819",
+    warningBg: "rgba(168, 104, 25, 0.11)",
     series: [...SERIES_LIGHT],
     radius: 12,
     footer: "",
@@ -66,12 +98,12 @@ export const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, Omit<Resolv
     ink: "#f5f4ee",
     muted: "rgba(245, 244, 238, 0.54)",
     accent: "#e8e7e0",
-    positive: "#34d399",
-    positiveBg: "rgba(52, 211, 153, 0.14)",
-    negative: "#fb7185",
-    negativeBg: "rgba(251, 113, 133, 0.14)",
-    warning: "#fbbf24",
-    warningBg: "rgba(251, 191, 36, 0.14)",
+    positive: "#6eb887",
+    positiveBg: "rgba(110, 184, 135, 0.14)",
+    negative: "#d97866",
+    negativeBg: "rgba(217, 120, 102, 0.14)",
+    warning: "#d99d4a",
+    warningBg: "rgba(217, 157, 74, 0.14)",
     series: [...SERIES_DARK],
     radius: 14,
     footer: "",
@@ -180,20 +212,20 @@ export function contrastingInk(fillHex: string): string {
   return white >= dark ? "#ffffff" : "#111413";
 }
 
-/** Derive a harmonious 6-color categorical series starting from a single user accent hex. */
+/** Derive a muted communicative 9-color hierarchy (primary -> secondary -> tertiary -> muted others) from a single user accent hex. */
 export function deriveSeriesFromAccent(accentHex: string, isDark: boolean): string[] {
   const rgb = parseHex(accentHex);
-  if (!rgb) return isDark ? [...SERIES_DARK] : [...SERIES_LIGHT];
+  const fallback = isDark ? SERIES_DARK : SERIES_LIGHT;
+  if (!rgb) return [...fallback];
   const { h, s, l } = rgbToHsl(rgb);
-  const baseL = isDark ? Math.max(0.56, Math.min(0.72, l)) : Math.max(0.28, Math.min(0.46, l));
-  const mutedS = Math.max(0.18, Math.min(0.55, s * 0.72));
+  const baseL = isDark ? Math.max(0.56, Math.min(0.74, l)) : Math.max(0.24, Math.min(0.44, l));
+  const softS = Math.max(0.10, Math.min(0.32, s * 0.52));
+  const paleS = Math.max(0.06, Math.min(0.20, s * 0.30));
   return [
     accentHex,
-    rgbToHex(hslToRgb(h + 24, mutedS * 0.65, isDark ? baseL + 0.06 : baseL + 0.14)),
-    rgbToHex(hslToRgb(h + 150, Math.min(0.55, mutedS + 0.12), isDark ? baseL + 0.04 : baseL + 0.06)),
-    rgbToHex(hslToRgb(h + 215, mutedS, isDark ? baseL + 0.06 : baseL + 0.04)),
-    rgbToHex(hslToRgb(h + 325, Math.min(0.55, mutedS + 0.10), isDark ? baseL + 0.04 : baseL + 0.05)),
-    isDark ? "#949d98" : "#808783",
+    rgbToHex(hslToRgb(h + 10, softS, isDark ? Math.max(0.46, baseL - 0.12) : Math.min(0.56, baseL + 0.16))),
+    rgbToHex(hslToRgb(h + 18, paleS, isDark ? Math.max(0.36, baseL - 0.22) : Math.min(0.68, baseL + 0.28))),
+    ...fallback.slice(3),
   ];
 }
 
@@ -232,6 +264,7 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
   for (const layer of cascade) {
     if (!layer) continue;
     if (layer.preset) merged.preset = layer.preset;
+    if (layer.palette && layer.palette in CHART_PALETTES) merged.palette = layer.palette;
     if (layer.font) merged.font = safeFont(layer.font) ?? merged.font;
     if (layer.mono) merged.mono = safeFont(layer.mono) ?? merged.mono;
     if (layer.bg) merged.bg = safeColor(layer.bg) ?? merged.bg;
@@ -244,6 +277,13 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
     if (layer.positive) merged.positive = safeColor(layer.positive) ?? merged.positive;
     if (layer.negative) merged.negative = safeColor(layer.negative) ?? merged.negative;
     if (layer.warning) merged.warning = safeColor(layer.warning) ?? merged.warning;
+    if (layer.primary) merged.primary = safeColor(layer.primary) ?? merged.primary;
+    if (layer.secondary) merged.secondary = safeColor(layer.secondary) ?? merged.secondary;
+    if (layer.tertiary) merged.tertiary = safeColor(layer.tertiary) ?? merged.tertiary;
+    if (Array.isArray(layer.others) && layer.others.length > 0) {
+      const cleanOthers = layer.others.map(safeColor).filter((x): x is string => Boolean(x));
+      if (cleanOthers.length > 0) merged.others = cleanOthers;
+    }
     if (Array.isArray(layer.series) && layer.series.length > 0) {
       const clean = layer.series.map(safeColor).filter((x): x is string => Boolean(x));
       if (clean.length > 0) merged.series = clean;
@@ -264,12 +304,29 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
 
   const bg = merged.bg || base.bg;
   const isDark = merged.bg ? luminance(bg) < 0.28 : base.isDark;
+  const paletteName: ChartPaletteName = merged.palette && merged.palette in CHART_PALETTES ? merged.palette : "editorial";
+  const paletteSeries = isDark ? CHART_PALETTES[paletteName].dark : CHART_PALETTES[paletteName].light;
   const accent = merged.accent || base.accent;
-  const series = merged.series
-    ? [...merged.series, ...(isDark ? SERIES_DARK : SERIES_LIGHT)].slice(0, 6)
-    : merged.accent
-      ? deriveSeriesFromAccent(accent, isDark)
-      : [...base.series];
+
+  let series: string[];
+  if (merged.series) {
+    series = [...merged.series, ...paletteSeries].slice(0, 9);
+  } else if (merged.palette) {
+    series = [...paletteSeries];
+  } else if (merged.accent) {
+    series = deriveSeriesFromAccent(accent, isDark);
+  } else {
+    series = [...paletteSeries];
+  }
+
+  if (merged.primary) series[0] = merged.primary;
+  if (merged.secondary) series[1] = merged.secondary;
+  if (merged.tertiary) series[2] = merged.tertiary;
+  if (merged.others) {
+    merged.others.slice(0, 6).forEach((c, idx) => {
+      series[3 + idx] = c;
+    });
+  }
 
   const positive = merged.positive || base.positive;
   const negative = merged.negative || base.negative;
@@ -277,6 +334,7 @@ export function resolveTheme(cascade: Array<ThemeInput | undefined> = [], prefer
 
   return {
     preset: requestedPreset,
+    palette: paletteName,
     isDark,
     font: merged.font || base.font,
     mono: merged.mono || base.mono,

@@ -28,8 +28,11 @@ export type CanonicalVizType =
 
 export type ThemePresetName = "paper" | "neutral" | "dark" | "auto";
 
+export type ChartPaletteName = "editorial" | "sage" | "slate" | "terracotta" | "mono";
+
 export interface ThemeInput {
   preset?: ThemePresetName;
+  palette?: ChartPaletteName;
   font?: string;
   mono?: string;
   bg?: string;
@@ -42,6 +45,11 @@ export interface ThemeInput {
   positive?: string;
   negative?: string;
   warning?: string;
+  /** Semantic communicative series roles: primary (s1), secondary (s2), tertiary (s3), and muted others (s4..s9). */
+  primary?: string;
+  secondary?: string;
+  tertiary?: string;
+  others?: string[];
   series?: string[];
   radius?: number;
   footer?: string;
@@ -50,6 +58,7 @@ export interface ThemeInput {
 
 export interface ResolvedTheme {
   preset: ThemePresetName;
+  palette: ChartPaletteName;
   isDark: boolean;
   font: string;
   mono: string;
@@ -68,6 +77,7 @@ export interface ResolvedTheme {
   negativeBg: string;
   warning: string;
   warningBg: string;
+  /** Ordered communicative series: [primary, secondary, tertiary, other1..other6]. */
   series: string[];
   seriesInk: string[];
   radius: number;

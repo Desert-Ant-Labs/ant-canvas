@@ -16,12 +16,12 @@
   --av-muted: rgba(14, 17, 19, 0.54);
   --av-accent: #181b20;
   --av-accent-soft: rgba(24, 27, 32, 0.08);
-  --av-positive: #16a34a;
-  --av-positive-bg: rgba(22, 163, 74, 0.10);
-  --av-negative: #dc2626;
-  --av-negative-bg: rgba(220, 38, 38, 0.10);
-  --av-warning: #d97706;
-  --av-warning-bg: rgba(217, 119, 6, 0.11);
+  --av-positive: #2d7a4f;
+  --av-positive-bg: rgba(45, 122, 79, 0.10);
+  --av-negative: #b54534;
+  --av-negative-bg: rgba(181, 69, 52, 0.10);
+  --av-warning: #a86819;
+  --av-warning-bg: rgba(168, 104, 25, 0.11);
   --av-radius: 14px;
 }
 
@@ -1181,8 +1181,8 @@ html,
 
 html[data-av-theme="dark"] .av-doc-body {
   background-image:
-    radial-gradient(ellipse 72% 40% at 20% -8%, rgba(96, 165, 250, 0.055), transparent 62%),
-    radial-gradient(ellipse 76% 42% at 82% -6%, rgba(255, 255, 255, 0.028), transparent 64%);
+    radial-gradient(ellipse 72% 40% at 20% -8%, rgba(255, 255, 255, 0.025), transparent 62%),
+    radial-gradient(ellipse 76% 42% at 82% -6%, rgba(173, 180, 156, 0.035), transparent 64%);
 }
 
 .av-doc-shell {
@@ -1367,7 +1367,8 @@ html[data-av-theme="dark"] .av-doc-menu-item .av-icon-moon {
 
 .av-doc-p a,
 .av-doc-list a {
-  color: var(--av-s1);
+  color: var(--av-s2);
+  text-underline-offset: 2px;
 }
 
 .av-doc-p code,

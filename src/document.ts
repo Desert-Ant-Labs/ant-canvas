@@ -9,7 +9,7 @@
 
 import { esc, escAttr, slugify } from "./format.js";
 import { resolveTheme, themeFontFaceCSS, themeToCssVars } from "./theme.js";
-import type { DocumentOptions, RenderOptions, ThemeInput, ThemePresetName } from "./types.js";
+import type { ChartPaletteName, DocumentOptions, RenderOptions, ThemeInput, ThemePresetName } from "./types.js";
 
 export interface FrontmatterResult {
   meta: {
@@ -70,10 +70,14 @@ export function parseDocumentFrontmatter(markdown: string): FrontmatterResult {
       } else if (k === "accent" && v) {
         theme.accent = v;
         hasTheme = true;
+      } else if (k === "palette" && v) {
+        theme.palette = v.toLowerCase() as ChartPaletteName;
+        hasTheme = true;
       }
     } else if (inTheme) {
       hasTheme = true;
       if (k === "preset") theme.preset = v as ThemePresetName;
+      else if (k === "palette") theme.palette = v.toLowerCase() as ChartPaletteName;
       else if (k === "font") theme.font = v;
       else if (k === "mono") theme.mono = v;
       else if (k === "bg") theme.bg = v;
@@ -82,11 +86,17 @@ export function parseDocumentFrontmatter(markdown: string): FrontmatterResult {
       else if (k === "ink") theme.ink = v;
       else if (k === "muted") theme.muted = v;
       else if (k === "accent") theme.accent = v;
+      else if (k === "primary") theme.primary = v;
+      else if (k === "secondary") theme.secondary = v;
+      else if (k === "tertiary") theme.tertiary = v;
       else if (k === "footer" || k === "brand") theme.footer = v;
       else if (k === "radius") {
         const rn = Number.parseFloat(v);
         if (Number.isFinite(rn)) theme.radius = rn;
-      } else if (k === "series" || k === "palette") {
+      } else if (k === "others") {
+        const clean = v.replace(/^\[|\]$/g, "");
+        theme.others = clean.split(",").map(stripQ).filter(Boolean);
+      } else if (k === "series") {
         const clean = v.replace(/^\[|\]$/g, "");
         theme.series = clean.split(",").map(stripQ).filter(Boolean);
       }

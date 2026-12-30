@@ -6,6 +6,7 @@ import JavaScriptCore
 /// Lightweight theme override passed to AntCanvas from Swift apps (Swarm, Desert Ant CLI).
 public struct AntCanvasTheme: Encodable, Sendable, Equatable {
     public var preset: String?
+    public var palette: String?
     public var font: String?
     public var mono: String?
     public var bg: String?
@@ -18,12 +19,17 @@ public struct AntCanvasTheme: Encodable, Sendable, Equatable {
     public var positive: String?
     public var negative: String?
     public var warning: String?
+    public var primary: String?
+    public var secondary: String?
+    public var tertiary: String?
+    public var others: [String]?
     public var series: [String]?
     public var radius: Double?
     public var footer: String?
 
     public init(
         preset: String? = nil,
+        palette: String? = nil,
         font: String? = nil,
         mono: String? = nil,
         bg: String? = nil,
@@ -36,11 +42,16 @@ public struct AntCanvasTheme: Encodable, Sendable, Equatable {
         positive: String? = nil,
         negative: String? = nil,
         warning: String? = nil,
+        primary: String? = nil,
+        secondary: String? = nil,
+        tertiary: String? = nil,
+        others: [String]? = nil,
         series: [String]? = nil,
         radius: Double? = nil,
         footer: String? = nil
     ) {
         self.preset = preset
+        self.palette = palette
         self.font = font
         self.mono = mono
         self.bg = bg
@@ -53,6 +64,10 @@ public struct AntCanvasTheme: Encodable, Sendable, Equatable {
         self.positive = positive
         self.negative = negative
         self.warning = warning
+        self.primary = primary
+        self.secondary = secondary
+        self.tertiary = tertiary
+        self.others = others
         self.series = series
         self.radius = radius
         self.footer = footer
