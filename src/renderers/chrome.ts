@@ -82,7 +82,7 @@ export function wrapCard(opts: {
     primaryAction === "copy-table"
       ? "Copy table (Markdown & Sheets)"
       : primaryAction === "copy-png"
-        ? "Copy image (2x PNG)"
+        ? "Copy image"
         : "Copy CSV";
 
   const copyGroup: string[] = [];
@@ -98,7 +98,7 @@ export function wrapCard(opts: {
 
   const saveGroup: string[] = [];
   if (canRenderImage) {
-    saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="png">Save PNG (2x)</button>`);
+    saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="png">Save PNG</button>`);
   }
   if (hasSvg) {
     saveGroup.push(`<button class="av-menu-item" type="button" role="menuitem" data-av-action="svg">Save SVG</button>`);
