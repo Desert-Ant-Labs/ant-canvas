@@ -20,8 +20,8 @@ const OTHER_DARK = ["#4c515a", "#3c414a", "#2f343c", "#747982", "#61666f", "#434
 export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
   editorial: {
     label: "Teal",
-    light: ["#2a626b", "#6e8f86", "#a89c8a", ...OTHER_LIGHT],
-    dark: ["#6ba6ad", "#8ca698", "#9f9280", ...OTHER_DARK],
+    light: ["#2a626b", "#c2785c", "#b8ac9b", ...OTHER_LIGHT],
+    dark: ["#6ba6ad", "#d4896f", "#9b9284", ...OTHER_DARK],
   },
   focus: {
     label: "Focus",

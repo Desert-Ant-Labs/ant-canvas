@@ -81,8 +81,8 @@ export function renderLineOrArea(spec: VizSpec, theme: ResolvedTheme, opts?: Ren
     for (let s = 0; s < nSeries; s++) {
       svg.push(
         `<linearGradient id="${idBase}-g${s}" x1="0" y1="0" x2="0" y2="1">` +
-          `<stop offset="0%" stop-color="${seriesColorVar(s)}" stop-opacity="0.24"/>` +
-          `<stop offset="100%" stop-color="${seriesColorVar(s)}" stop-opacity="0.02"/>` +
+          `<stop offset="0%" stop-color="${seriesColorVar(s)}" stop-opacity="0.16"/>` +
+          `<stop offset="100%" stop-color="${seriesColorVar(s)}" stop-opacity="0.01"/>` +
         `</linearGradient>`
       );
     }
