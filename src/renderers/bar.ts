@@ -13,6 +13,8 @@ function commonPrefix(spec: VizSpec): string {
 function formatBarValueLabel(rawText: string, unit: string): string {
   const t = rawText.trim();
   if (!t || !unit.trim()) return t;
+  // Preserve cells that already carry their own explicit percentage unit (e.g. "+10.3%").
+  if (/%$/.test(t) || /pp$/i.test(t)) return t;
   const norm = normalizeUnitSpec(unit);
   let out = t;
   if (norm.prefix && !/^[+-]?[€$£¥]/.test(out)) {
