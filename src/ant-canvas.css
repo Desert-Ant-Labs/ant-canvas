@@ -16,6 +16,7 @@
   --av-muted: rgba(20, 19, 17, 0.54);
   --av-accent: #1c1b18;
   --av-accent-soft: rgba(28, 27, 24, 0.075);
+  --av-row-hover: rgba(28, 25, 20, 0.032);
   --av-positive: #2d7a4f;
   --av-positive-bg: rgba(45, 122, 79, 0.10);
   --av-negative: #b54534;
@@ -44,6 +45,7 @@
 }
 
 .av-card[data-av-theme="dark"] {
+  --av-row-hover: rgba(255, 255, 255, 0.038);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
 }
 
@@ -896,6 +898,18 @@
   text-align: right;
   font-family: var(--av-mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.av-td.is-nowrap {
+  white-space: nowrap;
+}
+
+.av-td.is-wrap {
+  min-width: 180px;
+  max-width: 340px;
+  white-space: normal;
+  text-wrap: pretty;
 }
 
 .av-sort-btn {
@@ -951,7 +965,7 @@
 
 .av-tr:hover .av-td {
   background: var(--av-cell-bg, transparent);
-  box-shadow: inset 0 0 0 999px var(--av-accent-soft);
+  box-shadow: inset 0 0 0 999px var(--av-row-hover, rgba(28, 25, 20, 0.032));
 }
 
 .av-td.is-best {

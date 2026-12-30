@@ -4,17 +4,26 @@ import { wrapCard } from "./chrome.js";
 
 export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions): string {
   const nCols = spec.headers.length;
-  // Per-column numeric statistics (for right-alignment, inline data-bars, and heatmap tint)
+  // Per-column numeric statistics and adaptive text wrapping classification
   const colStats = spec.headers.map((_, cIdx) => {
     const nums = spec.rows
       .map((r) => r.cells[cIdx]?.value)
       .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
     const isNumeric = nums.length >= Math.max(1, Math.ceil(spec.rows.length * 0.6));
+    const maxLen = Math.max(
+      spec.headers[cIdx]?.length || 0,
+      ...spec.rows.map((r) => (r.cells[cIdx]?.text || "").length)
+    );
     const min = nums.length ? Math.min(...nums) : 0;
     const max = nums.length ? Math.max(...nums) : 1;
     const absMax = nums.length ? Math.max(...nums.map((n) => Math.abs(n))) : 1;
-    return { isNumeric, min, max, absMax: Math.max(1e-9, absMax) };
+    return { isNumeric, isShortText: !isNumeric && maxLen <= 28, min, max, absMax: Math.max(1e-9, absMax) };
   });
+  const firstColMaxLen = Math.max(
+    spec.rowHeader.length,
+    ...spec.rows.map((r) => Math.max(r.label.length, r.sub.length))
+  );
+  const firstColCls = firstColMaxLen <= 28 ? " is-nowrap" : " is-wrap";
 
   const sortable = spec.interactive;
   const showSearch = spec.interactive && spec.searchable;
@@ -54,7 +63,7 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       const searchBlob = [row.label, row.sub, ...row.cells.map((c) => c.text)].join(" ").toLowerCase();
       const firstKey = row.sub ? `${row.label} ${row.sub}` : row.label;
       const tdFirst =
-        `<td class="av-td av-td-label" data-av-val="${escAttr(firstKey.toLowerCase())}">` +
+        `<td class="av-td av-td-label${firstColCls}" data-av-val="${escAttr(firstKey.toLowerCase())}">` +
           `<span class="av-cell-main">${esc(row.label)}</span>` +
           (row.sub ? `<span class="av-cell-sub">${esc(row.sub)}</span>` : "") +
         `</td>`;
@@ -62,7 +71,7 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
       const tdRest = row.cells
         .map((cell, cIdx) => {
           const stat = colStats[cIdx];
-          const alignCls = stat.isNumeric ? " is-num" : "";
+          const alignCls = stat.isNumeric ? " is-num" : stat.isShortText ? " is-nowrap" : " is-wrap";
           const boldCls = cell.bold ? " is-best" : "";
           const sortVal =
             cell.value !== null
