@@ -193,9 +193,16 @@ export function validateViz(source: string): ValidationResult {
     const trimmed = raw.trim();
     const lineNo = i + 1;
 
-    if (!inBody && /^---+$/.test(trimmed) && opts.type && TYPE_ALIASES[opts.type.toLowerCase()] === "grid") {
-      gridChildStartIdx = i;
-      break;
+    if (!inBody && opts.type && TYPE_ALIASES[opts.type.toLowerCase()] === "grid") {
+      if (/^---+$/.test(trimmed)) {
+        gridChildStartIdx = i;
+        break;
+      }
+      // Allow omitting the leading `---` before the first child panel (`type: grid / columns: 2 / type: area ...`)
+      if (/^type:\s*\S/i.test(trimmed)) {
+        gridChildStartIdx = i - 1;
+        break;
+      }
     }
 
     if (!trimmed) {

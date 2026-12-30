@@ -278,9 +278,10 @@ export function compileDocumentHtml(
   const fontFace = themeFontFaceCSS(theme);
   const initialTheme = theme.isDark ? "dark" : "light";
 
+  const closeScript = `${String.fromCharCode(60)}/script>`;
   const inlineCss = opts.cssText || "";
   const inlineJs = opts.standalone !== false && opts.runtimeJs
-    ? `<script>\n${opts.runtimeJs.replace(/<\/script>/gi, "<\\/script>")}\n</script>`
+    ? `<script>\n${opts.runtimeJs.replace(/<\/script>/gi, "<\\/script>")}\n${closeScript}`
     : "";
 
   const bootScript = `<script>
@@ -298,7 +299,7 @@ export function compileDocumentHtml(
   var pBtn = document.getElementById("av-print-btn");
   if (pBtn) pBtn.addEventListener("click", function() { window.print(); });
 })();
-</script>`;
+${closeScript}`;
 
   return `<!doctype html>
 <html lang="en" data-av-theme="${initialTheme}">

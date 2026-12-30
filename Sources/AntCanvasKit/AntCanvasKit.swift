@@ -217,7 +217,8 @@ public enum AntCanvasKit {
         let blockJSON = encodeJSONString(block)
         let themeJSON = theme.flatMap { encodeJSONString($0) } ?? "null"
         let isDark = (theme?.preset == "dark")
-        let bg = theme?.bg ?? (isDark ? "#101216" : "#fbfaf4")
+        let fallbackBg = isDark ? "#101216" : "#fbfaf4"
+        let bg = sanitizeColor(theme?.bg) ?? fallbackBg
         let safeBundle = bundleJS.replacingOccurrences(of: "</script>", with: "<\\/script>", options: .caseInsensitive)
 
         return """
@@ -291,6 +292,15 @@ public enum AntCanvasKit {
               !obj.isEmpty
         else { return nil }
         return obj
+    }
+
+    private static func sanitizeColor(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 48 else { return nil }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#(),.% -")
+        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return trimmed
     }
 
     private static func encodeJSONString<T: Encodable>(_ value: T) -> String {

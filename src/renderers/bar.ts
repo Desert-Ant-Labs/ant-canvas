@@ -49,8 +49,8 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
   });
 
   const maxLabelW = Math.min(
-    220,
-    Math.max(96, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 16))
+    236,
+    Math.max(96, ...spec.rows.map((r) => Math.max(estimateTextWidth(r.label, 12.5), estimateTextWidth(r.sub, 10.5)) + 20))
   );
   const maxValW = Math.min(
     110,
@@ -115,17 +115,20 @@ function renderHorizontalBars(spec: VizSpec, theme: ResolvedTheme, opts?: Render
       svg.push(`<line class="av-row-sep" x1="0" y1="${sepY.toFixed(1)}" x2="${W}" y2="${sepY.toFixed(1)}"/>`);
     }
 
-    // Left category label + optional sublabel
+    // Left category label + optional sublabel (ellipsis-guarded so long labels never clip)
+    const maxChars = Math.max(14, Math.floor((padL - 16) / 6.3));
+    const displayLabel = row.label.length > maxChars ? row.label.slice(0, maxChars - 1).trimEnd() + "\u2026" : row.label;
+    const displaySub = row.sub.length > maxChars + 4 ? row.sub.slice(0, maxChars + 3).trimEnd() + "\u2026" : row.sub;
     if (row.sub) {
       svg.push(
-        `<text class="av-cat" x="${padL - 12}" y="${(midY - 3).toFixed(1)}" text-anchor="end">${esc(row.label)}</text>`
+        `<text class="av-cat" x="${padL - 12}" y="${(midY - 3).toFixed(1)}" text-anchor="end">${esc(displayLabel)}</text>`
       );
       svg.push(
-        `<text class="av-cat-sub" x="${padL - 12}" y="${(midY + 11).toFixed(1)}" text-anchor="end">${esc(row.sub)}</text>`
+        `<text class="av-cat-sub" x="${padL - 12}" y="${(midY + 11).toFixed(1)}" text-anchor="end">${esc(displaySub)}</text>`
       );
     } else {
       svg.push(
-        `<text class="av-cat" x="${padL - 12}" y="${(midY + 4).toFixed(1)}" text-anchor="end">${esc(row.label)}</text>`
+        `<text class="av-cat" x="${padL - 12}" y="${(midY + 4).toFixed(1)}" text-anchor="end">${esc(displayLabel)}</text>`
       );
     }
 
@@ -255,14 +258,17 @@ function renderColumns(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOptions
     );
   }
 
-  // Target reference line
+  // Target reference line (place label on whichever side has lower bars so it stays clear)
   if (spec.target !== null) {
     const ty = yOf(spec.target);
+    const firstMax = Math.max(...(spec.rows[0]?.cells.map((c) => c.value ?? 0) || [0]));
+    const lastMax = Math.max(...(spec.rows[spec.rows.length - 1]?.cells.map((c) => c.value ?? 0) || [0]));
+    const placeLeft = firstMax <= lastMax;
     svg.push(
       `<line class="av-target-line" x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}"/>`
     );
     svg.push(
-      `<text class="av-target-label" x="${W - padR}" y="${(ty - 5).toFixed(1)}" text-anchor="end">${esc(spec.targetLabel)}</text>`
+      `<text class="av-target-label" x="${placeLeft ? padL + 6 : W - padR - 4}" y="${(ty - 6).toFixed(1)}" text-anchor="${placeLeft ? "start" : "end"}">${esc(spec.targetLabel)}</text>`
     );
   }
 

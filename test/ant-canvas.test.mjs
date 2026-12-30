@@ -211,3 +211,36 @@ title: Revenue by Region
   assert.ok(!html.includes("javascript:alert"), "Must block javascript: URLs");
   assert.ok(!/https?:\/\/cdn\.|fonts\.googleapis\.com|unpkg\.com|jsdelivr\.net/i.test(html), "Must have zero external CDN references");
 });
+
+test("grid parses child panels with or without a leading --- divider", () => {
+  const withoutLeading = `
+type: grid
+columns: 2
+
+type: line
+title: Trend
+| Month | Value |
+| Jan | 10 |
+| Feb | 20 |
+
+---
+
+type: donut
+title: Mix
+| Segment | Share |
+| Core | 70 |
+| New | 30 |
+`;
+  const parsed = validateViz(withoutLeading);
+  assert.equal(parsed.valid, true, JSON.stringify(parsed.issues));
+  assert.equal(parsed.spec.type, "grid");
+  assert.equal(parsed.spec.columns, 2);
+  assert.equal(parsed.spec.children.length, 2);
+  assert.equal(parsed.spec.children[0].type, "line");
+  assert.equal(parsed.spec.children[1].type, "donut");
+});
+
+test("dist/ant-canvas.bundle.js never contains a literal closing script tag", () => {
+  const bundle = readFileSync(resolve(DIST, "ant-canvas.bundle.js"), "utf8");
+  assert.ok(!/<\/script>/i.test(bundle), "bundle JS must never contain literal </script>");
+});
