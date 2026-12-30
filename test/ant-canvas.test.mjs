@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  compileDocument,
+  contrastRatio,
+  contrastingInk,
+  deriveSeriesFromAccent,
+  parseDocumentFrontmatter,
+  parseViz,
+  renderCanvas,
+  renderStreamingSkeleton,
+  resolveTheme,
+  validateViz,
+} from "../dist/ant-canvas.esm.js";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DIST = resolve(dirname(fileURLToPath(import.meta.url)), "../dist");
+
+test("parser handles currencies, accounting negatives, percentages, units, and nulls", () => {
+  const spec = parseViz(`
+type: table
+title: Q4 P&L Summary
+
+| Category | Revenue | Delta | Latency |
+| --- | --- | --- | --- |
+| Cloud; EU West | €15,559.19 | +14.2% | 26.6s |
+| Refunds | (€1,240.50) | -3.1% | n/a |
+| Enterprise | $1.42M | **+28.4%** | 5.1GB |
+`);
+  assert.equal(spec.type, "table");
+  assert.equal(spec.rows.length, 3);
+  assert.equal(spec.rows[0].label, "Cloud");
+  assert.equal(spec.rows[0].sub, "EU West");
+  assert.equal(spec.rows[0].cells[0].value, 15559.19);
+  assert.equal(spec.rows[0].cells[0].isCurrency, true);
+  assert.equal(spec.rows[1].cells[0].value, -1240.5);
+  assert.equal(spec.rows[1].cells[2].value, null);
+  assert.equal(spec.rows[2].cells[0].value, 1420000);
+  assert.equal(spec.rows[2].cells[1].bold, true);
+});
+
+test("parser accepts inline CSV and JSON array inputs", () => {
+  const csvSpec = parseViz(`
+type: bar
+title: Revenue by Region
+Region,Q1,Q2
+"North, EU",120,145
+APAC,90,112
+`);
+  assert.equal(csvSpec.rows.length, 2);
+  assert.equal(csvSpec.rows[0].label, "North, EU");
+  assert.equal(csvSpec.rows[0].cells[1].value, 145);
+
+  const jsonSpec = parseViz(`
+type: line
+title: Monthly Active
+[{"Month":"Jan","Users":1200},{"Month":"Feb","Users":1650}]
+`);
+  assert.equal(jsonSpec.rows.length, 2);
+  assert.equal(jsonSpec.rows[1].cells[0].value, 1650);
+});
+
+test("validateViz returns clear line-numbered errors for malformed blocks", () => {
+  const badType = validateViz("type: bogus\n| A | B |\n| 1 | 2 |");
+  assert.equal(badType.valid, false);
+  assert.match(badType.issues[0].message, /Unknown chart type/);
+
+  const noData = validateViz("type: bar\ntitle: Empty\n| A | B |");
+  assert.equal(noData.valid, false);
+  assert.match(noData.issues[0].message, /header row and at least one data row/);
+
+  const nonNum = validateViz("type: scatter\n| Item | X | Y |\n| A | foo | bar |");
+  assert.equal(nonNum.valid, false);
+  assert.match(nonNum.issues[0].message, /numeric X and Y/);
+});
+
+test("theme cascade overrides preset, fonts, accent, and guarantees WCAG contrast", () => {
+  const t = resolveTheme([
+    { preset: "paper" },
+    { accent: "#2563eb", font: "Georgia, serif", radius: 12 },
+    { footer: "Acme Internal" },
+  ]);
+  assert.equal(t.accent, "#2563eb");
+  assert.equal(t.font, "Georgia, serif");
+  assert.equal(t.radius, 12);
+  assert.equal(t.footer, "Acme Internal");
+  assert.equal(t.series.length, 6);
+  assert.equal(t.series[0], "#2563eb");
+
+  // WCAG contrast solver guarantees readable text on both light and dark custom colors
+  assert.equal(contrastingInk("#ffff00"), "#111413");
+  assert.equal(contrastingInk("#111413"), "#ffffff");
+  assert.ok(contrastRatio("#111413", "#ffff00") > 12);
+
+  // CSS injection attempts are rejected cleanly
+  const safe = resolveTheme([{ accent: "red; background:url(javascript:alert(1))", font: "Inter; } body{}" }]);
+  assert.equal(safe.accent, "#1f5a5c");
+  assert.ok(!safe.font.includes(";"));
+
+  // Single-accent derivation returns 6 distinct colors
+  const derived = deriveSeriesFromAccent("#7c3aed", false);
+  assert.equal(new Set(derived).size, 6);
+});
+
+test("every primitive renders clean, XSS-escaped markup", () => {
+  const blocks = [
+    `type: kpi\ntitle: Key Metrics\n| Metric | Value | Change | Spark |\n| Revenue | €15,559 | +14.2% | 10 12 11 15 18 |\n| Churn | 1.8% | -0.4pp | 2.4 2.2 2.1 1.9 1.8 |`,
+    `type: bar\ntitle: Latency\ntarget: 25\nunit: s\n| Arm | Median |\n| Fast | 15.6s |\n| Slow | 49.0s |\n| Delta | -4.2s |`,
+    `type: column\ntitle: Quarterly\nstacked: true\n| Quarter | Core | Addons |\n| Q1 | 40 | 12 |\n| Q2 | 55 | 18 |`,
+    `type: line\ntitle: Accuracy over time\nsmooth: true\n| Week | Local | Cloud |\n| W1 | 72% | 85% |\n| W2 | 84% | 85% |\n| W3 | 91% | 86% |`,
+    `type: area\ntitle: Memory\n| Step | RAM |\n| 1 | 4.2GB |\n| 2 | 5.1GB |`,
+    `type: scatter\ntitle: Speed vs Quality\nx: Time\ny: Score\nxunit: s\nunit: %\nfrontier: up-left\n| Model | Time | Score | Group |\n| A | 15s | 95% | Us |\n| B | 35s | 88% | Other |\n| C | 40s | 82% | Other |`,
+    `type: donut\ntitle: Budget Share\n| Bucket | Spend |\n| Eng | €400K |\n| Ops | €200K |\n| Sales | €150K |\n| Legal | €50K |\n| Travel | €30K |\n| Misc | €20K |`,
+    `type: stack\ntitle: Device Split\n| Build | GPU | CPU |\n| v1 | 80 | 20 |\n| v2 | 92 | 8 |`,
+    `type: table\ntitle: Leaderboard\ndatabars: true\nheatmap: true\n| Model | Score | Size |\n| A | **96.7%** | 5.6GB |\n| B | 88.3% | 15.4GB |`,
+    `type: callout\ntone: positive\ntitle: Takeaway\nLocal execution saved €119 across 865 runs.`,
+    `type: grid\ncolumns: 2\ntitle: Dashboard\n---\ntype: kpi\n| M | V |\n| Total | 42 |\n---\ntype: bar\ntitle: Split\n| A | V |\n| X | 10 |\n| Y | 20 |`,
+  ];
+
+  for (const b of blocks) {
+    const html = renderCanvas(b, { throwOnError: true });
+    assert.ok(html.includes("av-card"), `Expected av-card for:\n${b}`);
+    assert.ok(!html.includes("desertant.com"), "User documents must not carry desertant.com watermark by default");
+  }
+
+  // XSS escaping test
+  const xssHtml = renderCanvas(`
+type: bar
+title: <script>alert(1)</script>
+| Label | Value |
+| <img src=x onerror=alert(1)> | 42 |
+`);
+  assert.ok(!xssHtml.includes("<script>"));
+  assert.ok(!xssHtml.includes("<img src=x"));
+  assert.ok(xssHtml.includes("&lt;script&gt;"));
+});
+
+test("streaming skeleton renders safely on partial unclosed blocks", () => {
+  const skel = renderStreamingSkeleton("type: bar\ntitle: Sales\n| Region | Rev |\n| EU | 100");
+  assert.ok(skel.includes("av-streaming"));
+  assert.ok(skel.includes("Sales"));
+});
+
+test("standalone HTML document compiler embeds frontmatter theme, stays 100% offline, and sanitizes links", () => {
+  const md = `---
+title: Q4 Revenue Review
+subtitle: Regional breakdown and forecast
+author: Finance Team
+date: 2026-12-30
+theme:
+  preset: neutral
+  accent: "#7c3aed"
+  font: "Inter, sans-serif"
+  footer: "Confidential - Acme Corp"
+---
+
+## Overview
+
+Revenue rose **14.2%** with [internal link](#breakdown) and [bad link](javascript:alert(1)).
+
+\`\`\`canvas
+type: kpi
+| Metric | Value | Change |
+| Revenue | €15,559 | +14.2% |
+| Orders | 26 | +4 |
+\`\`\`
+
+## Breakdown
+
+\`\`\`chart
+type: bar
+title: Revenue by Region
+| Region | Total |
+| EMEA | €8,400 |
+| NA | €5,159 |
+| APAC | €2,000 |
+\`\`\`
+
+## Raw Ledger
+
+| Region | Revenue |
+| --- | --- |
+| EMEA | €8,400 |
+| NA | €5,159 |
+`;
+
+  const fm = parseDocumentFrontmatter(md);
+  assert.equal(fm.meta.title, "Q4 Revenue Review");
+  assert.equal(fm.meta.theme?.accent, "#7c3aed");
+  assert.equal(fm.meta.theme?.footer, "Confidential - Acme Corp");
+
+  const cssText = readFileSync(resolve(DIST, "ant-canvas.css"), "utf8");
+  const runtimeJs = readFileSync(resolve(DIST, "ant-canvas.runtime.iife.js"), "utf8");
+  const html = compileDocument(md, { cssText, runtimeJs });
+
+  assert.ok(html.startsWith("<!doctype html>"));
+  assert.ok(html.includes("--av-accent:#7c3aed"));
+  assert.ok(html.includes("Confidential - Acme Corp"));
+  assert.ok(html.includes("av-doc-toc"), "Should include TOC for 3 h2 headings");
+  assert.ok(!html.includes("javascript:alert"), "Must block javascript: URLs");
+  assert.ok(!/https?:\/\/cdn\.|fonts\.googleapis\.com|unpkg\.com|jsdelivr\.net/i.test(html), "Must have zero external CDN references");
+});

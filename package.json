@@ -1,0 +1,33 @@
+{
+  "name": "@desert-ant/ant-canvas",
+  "version": "0.1.0",
+  "description": "Lightweight, zero-dependency data visualization, interactive table, and standalone HTML document engine for Desert Ant CLI and Swarm.",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "main": "./dist/ant-canvas.esm.js",
+  "module": "./dist/ant-canvas.esm.js",
+  "types": "./dist/ant-canvas.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/ant-canvas.esm.js",
+      "types": "./dist/ant-canvas.d.ts"
+    },
+    "./bundle": "./dist/ant-canvas.bundle.js",
+    "./iife": "./dist/ant-canvas.iife.js",
+    "./css": "./dist/ant-canvas.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:visual": "node scripts/visual-check.mjs",
+    "check": "npm run build && npm test && npm run test:visual"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

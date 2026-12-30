@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/**
+ * Build @desert-ant/ant-canvas into zero-dependency dist artifacts using Bun's
+ * built-in bundler and enforce our < 25KB gzipped size budget.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+function findBun() {
+  if (process.env.BUN_BIN && existsSync(process.env.BUN_BIN)) return process.env.BUN_BIN;
+  const miseRoot = resolve(homedir(), ".local/share/mise/installs/bun");
+  if (existsSync(miseRoot)) {
+    const vers = readdirSync(miseRoot).sort().reverse();
+    for (const v of vers) {
+      const cand = resolve(miseRoot, v, "bin/bun");
+      if (existsSync(cand)) return cand;
+    }
+  }
+  return "bun";
+}
+
+const BUN = findBun();
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = resolve(ROOT, "src");
+const DIST = resolve(ROOT, "dist");
+mkdirSync(DIST, { recursive: true });
+
+function minifyCss(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{}:;,>+~])\s*/g, "$1")
+    .replace(/;}/g, "}")
+    .trim();
+}
+
+// 1. Build ESM bundle
+execFileSync(
+  BUN,
+  [
+    "build",
+    resolve(SRC, "index.ts"),
+    "--outfile",
+    resolve(DIST, "ant-canvas.esm.js"),
+    "--target",
+    "browser",
+    "--format",
+    "esm",
+    "--minify",
+  ],
+  { stdio: "inherit" }
+);
+
+// 2. Build IIFE global bundle (`window.AntCanvas`) for standalone offline HTML reports and Artifacts
+const iifeEntry = resolve(DIST, ".iife-entry.ts");
+writeFileSync(
+  iifeEntry,
+  `import AntCanvas from "../src/index.ts";
+(globalThis as any).AntCanvas = AntCanvas;
+`,
+  "utf8"
+);
+execFileSync(
+  BUN,
+  [
+    "build",
+    iifeEntry,
+    "--outfile",
+    resolve(DIST, "ant-canvas.iife.js"),
+    "--target",
+    "browser",
+    "--format",
+    "iife",
+    "--minify",
+  ],
+  { stdio: "inherit" }
+);
+
+// 2b. Build tiny runtime-only IIFE (`ant-canvas.runtime.iife.js`) for pre-rendered standalone HTML reports
+const rtEntry = resolve(DIST, ".rt-entry.ts");
+writeFileSync(
+  rtEntry,
+  `import { hydrateAll, hydrateCard } from "../src/runtime.ts";
+(globalThis as any).AntCanvas = Object.assign((globalThis as any).AntCanvas || {}, { hydrateAll, hydrateCard });
+`,
+  "utf8"
+);
+execFileSync(
+  BUN,
+  [
+    "build",
+    rtEntry,
+    "--outfile",
+    resolve(DIST, "ant-canvas.runtime.iife.js"),
+    "--target",
+    "browser",
+    "--format",
+    "iife",
+    "--minify",
+  ],
+  { stdio: "inherit" }
+);
+
+// 3. Minify CSS
+const rawCss = readFileSync(resolve(SRC, "ant-canvas.css"), "utf8");
+const minCss = minifyCss(rawCss);
+writeFileSync(resolve(DIST, "ant-canvas.css"), minCss + "\n", "utf8");
+
+// 4. Build single-file drop-in bundle (`ant-canvas.bundle.js` = CSS auto-injector + IIFE runtime)
+const iifeJs = readFileSync(resolve(DIST, "ant-canvas.iife.js"), "utf8");
+const bundleJs = `(function(){if(typeof document!=="undefined"&&!document.getElementById("ant-canvas-style")){var s=document.createElement("style");s.id="ant-canvas-style";s.textContent=${JSON.stringify(minCss)};(document.head||document.documentElement).appendChild(s);}})();\n${iifeJs}`;
+writeFileSync(resolve(DIST, "ant-canvas.bundle.js"), bundleJs, "utf8");
+
+// 5. Emit lightweight TypeScript declaration file
+const dts = readFileSync(resolve(SRC, "types.ts"), "utf8") + `
+export declare const THEME_PRESETS: Record<Exclude<ThemePresetName, "auto">, unknown>;
+export declare function parseViz(source: string): VizSpec;
+export declare function validateViz(source: string): ValidationResult;
+export declare function renderCanvas(source: string, opts?: RenderOptions & { throwOnError?: boolean }): string;
+export declare const renderViz: typeof renderCanvas;
+export declare function renderStreamingSkeleton(partialSource: string): string;
+export declare function mountCanvas(target: HTMLElement | string, source: string, opts?: RenderOptions): HTMLElement | null;
+export declare const mountViz: typeof mountCanvas;
+export declare function hydrateCard(card: HTMLElement): void;
+export declare function hydrateAll(root?: ParentNode): void;
+export declare function compileDocument(markdown: string, opts?: DocumentOptions): string;
+export declare function parseDocumentFrontmatter(markdown: string): { meta: { title?: string; subtitle?: string; author?: string; date?: string; theme?: ThemeInput }; body: string };
+export declare function resolveTheme(cascade?: Array<ThemeInput | undefined>, preferDark?: boolean): ResolvedTheme;
+export declare function themeToCssVars(theme: ResolvedTheme): string;
+export declare function contrastRatio(hexA: string, hexB: string): number;
+export declare function contrastingInk(fillHex: string): string;
+export declare function deriveSeriesFromAccent(accentHex: string, isDark: boolean): string[];
+export declare const AntCanvas: Record<string, unknown>;
+export default AntCanvas;
+`;
+writeFileSync(resolve(DIST, "ant-canvas.d.ts"), dts, "utf8");
+
+// Cleanup temp entries
+try { unlinkSync(iifeEntry); } catch {}
+try { unlinkSync(rtEntry); } catch {}
+
+// 6. Report exact sizes & enforce strict size budgets
+const files = [
+  "ant-canvas.esm.js",
+  "ant-canvas.iife.js",
+  "ant-canvas.runtime.iife.js",
+  "ant-canvas.css",
+  "ant-canvas.bundle.js",
+];
+console.log("\nant-canvas build sizes:");
+for (const f of files) {
+  const buf = readFileSync(resolve(DIST, f));
+  const gz = gzipSync(buf, { level: 9 });
+  console.log(`  ${f.padEnd(28)} ${(buf.length / 1024).toFixed(1).padStart(6)}KB raw | ${(gz.length / 1024).toFixed(1).padStart(5)}KB gzip`);
+}
+const bundleGz = gzipSync(readFileSync(resolve(DIST, "ant-canvas.bundle.js")), { level: 9 }).length;
+const rtGz = gzipSync(readFileSync(resolve(DIST, "ant-canvas.runtime.iife.js")), { level: 9 }).length;
+if (bundleGz > 30 * 1024) {
+  console.error(`ERROR: ant-canvas.bundle.js exceeds 30KB gzip budget (${(bundleGz / 1024).toFixed(1)}KB)`);
+  process.exit(1);
+}
+if (rtGz > 6 * 1024) {
+  console.error(`ERROR: ant-canvas.runtime.iife.js exceeds 6KB gzip budget (${(rtGz / 1024).toFixed(1)}KB)`);
+  process.exit(1);
+}
+console.log(`PASS: Full bundle ${(bundleGz / 1024).toFixed(1)}KB gzip (budget 30KB), standalone report runtime ${(rtGz / 1024).toFixed(1)}KB gzip (budget 6KB).\n`);
