@@ -431,39 +431,111 @@
 }
 
 /* Callout */
+/* Callout / Editorial Takeaway Card */
 .av-callout {
-  padding: 13px 16px;
+  position: relative;
+  padding: 16px 20px 16px 32px;
   border-radius: var(--av-radius);
-  border: 1px solid var(--av-border);
-  border-left: 3.5px solid var(--av-accent);
-  background: var(--av-bg);
+  border: 1px solid color-mix(in srgb, var(--av-s1) 18%, var(--av-border));
+  background: color-mix(in srgb, var(--av-s1) 5.5%, var(--av-surface));
+  box-shadow: 0 1px 2px rgba(14, 17, 19, 0.025), 0 6px 18px -12px rgba(14, 17, 19, 0.06);
+}
+
+.av-callout::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--av-s1);
+  opacity: 0.9;
 }
 
 .av-callout.is-positive {
-  border-left-color: var(--av-positive);
-  background: var(--av-positive-bg);
+  border-color: color-mix(in srgb, var(--av-positive) 22%, var(--av-border));
+  background: color-mix(in srgb, var(--av-positive) 6.5%, var(--av-surface));
+}
+
+.av-callout.is-positive::before {
+  background: var(--av-positive);
 }
 
 .av-callout.is-warning {
-  border-left-color: var(--av-warning);
-  background: var(--av-warning-bg);
+  border-color: color-mix(in srgb, var(--av-warning) 24%, var(--av-border));
+  background: color-mix(in srgb, var(--av-warning) 7.5%, var(--av-surface));
+}
+
+.av-callout.is-warning::before {
+  background: var(--av-warning);
+}
+
+.av-card[data-av-theme="dark"] .av-callout {
+  border-color: color-mix(in srgb, var(--av-s1) 24%, var(--av-border));
+  background: color-mix(in srgb, var(--av-s1) 9%, var(--av-surface));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 22px -12px rgba(0, 0, 0, 0.42);
+}
+
+.av-card[data-av-theme="dark"] .av-callout.is-positive {
+  border-color: color-mix(in srgb, var(--av-positive) 26%, var(--av-border));
+  background: color-mix(in srgb, var(--av-positive) 10%, var(--av-surface));
+}
+
+.av-card[data-av-theme="dark"] .av-callout.is-warning {
+  border-color: color-mix(in srgb, var(--av-warning) 28%, var(--av-border));
+  background: color-mix(in srgb, var(--av-warning) 11%, var(--av-surface));
 }
 
 .av-callout-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--av-s1);
+  margin-bottom: 5px;
+}
+
+.av-callout.is-positive .av-callout-title {
+  color: var(--av-positive);
+}
+
+.av-callout.is-warning .av-callout-title {
+  color: var(--av-warning);
 }
 
 .av-callout-p {
-  margin: 4px 0;
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: color-mix(in srgb, var(--av-ink) 88%, transparent);
+  text-wrap: pretty;
+}
+
+.av-callout-p:first-child {
+  margin-top: 0;
+}
+
+.av-callout-p strong,
+.av-callout-list strong {
   color: var(--av-ink);
+  font-weight: 620;
+}
+
+.av-callout-p code,
+.av-callout-list code {
+  font-family: var(--av-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--av-fill);
 }
 
 .av-callout-list {
-  margin: 4px 0 0 18px;
+  margin: 6px 0 0 18px;
   padding: 0;
+  font-size: 13.5px;
+  line-height: 1.56;
+  color: color-mix(in srgb, var(--av-ink) 88%, transparent);
 }
 
 .av-callout-list li {
