@@ -401,6 +401,25 @@ function renderCardToPngBlob(card: HTMLElement): Promise<Blob | null> {
   });
 }
 
+function nativeBridge(): { postMessage: (msg: unknown) => void } | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { webkit?: { messageHandlers?: { antCanvas?: { postMessage: (msg: unknown) => void } } } };
+  return w.webkit?.messageHandlers?.antCanvas ?? null;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const s = String(reader.result || "");
+      const idx = s.indexOf(",");
+      resolve(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -494,18 +513,36 @@ export function hydrateCard(card: HTMLElement): void {
       if (action === "svg") {
         const ser = serializeStandaloneSvg(card);
         if (ser) {
-          triggerDownload(new Blob([ser.svgText], { type: "image/svg+xml;charset=utf-8" }), `${slug}.svg`);
+          const bridge = nativeBridge();
+          if (bridge) {
+            bridge.postMessage({ action: "saveText", text: ser.svgText, filename: `${slug}.svg`, mime: "image/svg+xml" });
+          } else {
+            triggerDownload(new Blob([ser.svgText], { type: "image/svg+xml;charset=utf-8" }), `${slug}.svg`);
+          }
           flashTrigger(parentTrigger || btn, "Saved");
         }
       } else if (action === "png") {
         const blob = await renderCardToPngBlob(card);
         if (blob) {
-          triggerDownload(blob, `${slug}.png`);
+          const bridge = nativeBridge();
+          if (bridge) {
+            const base64 = await blobToBase64(blob);
+            bridge.postMessage({ action: "saveImage", base64, filename: `${slug}.png` });
+          } else {
+            triggerDownload(blob, `${slug}.png`);
+          }
           flashTrigger(parentTrigger || btn, "Saved");
         }
       } else if (action === "copy-png") {
         const blob = await renderCardToPngBlob(card);
         if (!blob) return;
+        const bridge = nativeBridge();
+        if (bridge) {
+          const base64 = await blobToBase64(blob);
+          bridge.postMessage({ action: "copyImage", base64, slug });
+          flashTrigger(parentTrigger || btn, "Copied");
+          return;
+        }
         try {
           if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
             await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
@@ -519,6 +556,12 @@ export function hydrateCard(card: HTMLElement): void {
         const md = card.dataset.avMd || "";
         const tsv = card.dataset.avTsv || "";
         if (!md && !tsv) return;
+        const bridge = nativeBridge();
+        if (bridge) {
+          bridge.postMessage({ action: "copyTable", markdown: md, tsv, slug });
+          flashTrigger(parentTrigger || btn, "Copied");
+          return;
+        }
         try {
           if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write && tsv) {
             const htmlTbl = tsvToHtmlTable(tsv);
@@ -539,6 +582,12 @@ export function hydrateCard(card: HTMLElement): void {
       } else if (action === "csv") {
         const csv = card.dataset.avCsv || "";
         if (!csv) return;
+        const bridge = nativeBridge();
+        if (bridge) {
+          bridge.postMessage({ action: "copyText", text: csv, slug });
+          flashTrigger(parentTrigger || btn, "Copied");
+          return;
+        }
         try {
           await navigator.clipboard.writeText(csv);
           flashTrigger(parentTrigger || btn, "Copied");
@@ -549,7 +598,12 @@ export function hydrateCard(card: HTMLElement): void {
       } else if (action === "save-csv") {
         const csv = card.dataset.avCsv || "";
         if (!csv) return;
-        triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${slug}.csv`);
+        const bridge = nativeBridge();
+        if (bridge) {
+          bridge.postMessage({ action: "saveText", text: csv, filename: `${slug}.csv`, mime: "text/csv" });
+        } else {
+          triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${slug}.csv`);
+        }
         flashTrigger(parentTrigger || btn, "Saved");
       } else if (action === "source") {
         const drawer = card.querySelector<HTMLElement>(".av-source");

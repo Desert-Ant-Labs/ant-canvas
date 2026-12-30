@@ -1,0 +1,302 @@
+import Foundation
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
+
+/// Lightweight theme override passed to AntCanvas from Swift apps (Swarm, Desert Ant CLI).
+public struct AntCanvasTheme: Encodable, Sendable, Equatable {
+    public var preset: String?
+    public var font: String?
+    public var mono: String?
+    public var bg: String?
+    public var surface: String?
+    public var border: String?
+    public var grid: String?
+    public var ink: String?
+    public var muted: String?
+    public var accent: String?
+    public var positive: String?
+    public var negative: String?
+    public var warning: String?
+    public var series: [String]?
+    public var radius: Double?
+    public var footer: String?
+
+    public init(
+        preset: String? = nil,
+        font: String? = nil,
+        mono: String? = nil,
+        bg: String? = nil,
+        surface: String? = nil,
+        border: String? = nil,
+        grid: String? = nil,
+        ink: String? = nil,
+        muted: String? = nil,
+        accent: String? = nil,
+        positive: String? = nil,
+        negative: String? = nil,
+        warning: String? = nil,
+        series: [String]? = nil,
+        radius: Double? = nil,
+        footer: String? = nil
+    ) {
+        self.preset = preset
+        self.font = font
+        self.mono = mono
+        self.bg = bg
+        self.surface = surface
+        self.border = border
+        self.grid = grid
+        self.ink = ink
+        self.muted = muted
+        self.accent = accent
+        self.positive = positive
+        self.negative = negative
+        self.warning = warning
+        self.series = series
+        self.radius = radius
+        self.footer = footer
+    }
+}
+
+public struct AntCanvasValidationIssue: Sendable, Equatable {
+    public let line: Int
+    public let severity: String
+    public let message: String
+
+    public init(line: Int, severity: String, message: String) {
+        self.line = line
+        self.severity = severity
+        self.message = message
+    }
+}
+
+public enum AntCanvasError: LocalizedError {
+    case missingResource(String)
+    case runtimeUnavailable
+    case evaluationFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingResource(let name):
+            return "Missing bundled AntCanvasKit resource: \(name)"
+        case .runtimeUnavailable:
+            return "JavaScriptCore is unavailable on this platform."
+        case .evaluationFailed(let detail):
+            return "AntCanvas evaluation failed: \(detail)"
+        }
+    }
+}
+
+/// Shared Swift runtime for `@desert-ant/ant-canvas`.
+/// Runs the exact bundled JS engine in-process via JavaScriptCore on macOS and iOS
+/// with zero network access and zero external runtime dependencies.
+public enum AntCanvasKit {
+    private static func loadResource(_ name: String, ext: String) -> String? {
+        guard let url = Bundle.module.url(forResource: name, withExtension: ext) else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    public static let iifeJS: String = loadResource("ant-canvas.iife", ext: "js") ?? ""
+    public static let runtimeJS: String = loadResource("ant-canvas.runtime.iife", ext: "js") ?? ""
+    public static let bundleJS: String = loadResource("ant-canvas.bundle", ext: "js") ?? ""
+    public static let css: String = loadResource("ant-canvas", ext: "css") ?? ""
+
+    /// Recognizes a fenced ```canvas / ```viz / ```chart block and returns its inner body,
+    /// or `nil` for ordinary Markdown or code blocks.
+    public static func fencedCanvasBody(in block: String) -> String? {
+        let lines = block.replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        guard let firstIdx = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+            return nil
+        }
+        let opener = lines[firstIdx].trimmingCharacters(in: .whitespaces)
+        guard opener.hasPrefix("```") || opener.hasPrefix("~~~") else { return nil }
+        let ch = opener.first!
+        let count = opener.prefix(while: { $0 == ch }).count
+        guard count >= 3 else { return nil }
+        let lang = opener.dropFirst(count).trimmingCharacters(in: .whitespaces).lowercased()
+        guard lang == "canvas" || lang == "viz" || lang == "chart" else { return nil }
+
+        var body: [String] = []
+        var closed = false
+        for i in (firstIdx + 1)..<lines.count {
+            let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
+            if trimmed.count >= count && trimmed.allSatisfy({ $0 == ch }) {
+                closed = true
+                // Only treat the whole block as a single canvas fence if nothing follows the closer.
+                let trailing = lines[(i + 1)...].contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                if trailing { return nil }
+                break
+            }
+            body.append(lines[i])
+        }
+        guard closed else { return nil }
+        return body.joined(separator: "\n")
+    }
+
+    /// Validates a single `canvas` / `viz` / `chart` block source string.
+    public static func validate(_ source: String) -> [AntCanvasValidationIssue] {
+        #if canImport(JavaScriptCore)
+        guard !iifeJS.isEmpty, let ctx = JSContext() else { return [] }
+        ctx.evaluateScript("var globalThis = this;")
+        ctx.evaluateScript(iifeJS)
+        guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("validateViz"),
+              let res = fn.call(withArguments: [source])
+        else { return [] }
+        guard !(res.objectForKeyedSubscript("valid")?.toBool() ?? true) else { return [] }
+        guard let rawIssues = res.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]] else {
+            return [AntCanvasValidationIssue(line: 1, severity: "error", message: "Invalid canvas block.")]
+        }
+        return rawIssues.map { item in
+            AntCanvasValidationIssue(
+                line: (item["line"] as? Int) ?? 1,
+                severity: (item["severity"] as? String) ?? "error",
+                message: (item["message"] as? String) ?? "Invalid canvas block."
+            )
+        }
+        #else
+        return []
+        #endif
+    }
+
+    /// Compiles a full Markdown document (frontmatter, prose, tables, and canvas blocks)
+    /// into one standalone offline HTML file.
+    public static func compileDocument(
+        markdown: String,
+        theme: AntCanvasTheme? = nil,
+        themeCascade: [AntCanvasTheme] = []
+    ) throws -> String {
+        guard !iifeJS.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.iife.js") }
+        guard !css.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.css") }
+        guard !runtimeJS.isEmpty else { throw AntCanvasError.missingResource("ant-canvas.runtime.iife.js") }
+
+        #if canImport(JavaScriptCore)
+        guard let ctx = JSContext() else { throw AntCanvasError.runtimeUnavailable }
+        var jsErr: String?
+        ctx.exceptionHandler = { _, exc in jsErr = exc?.toString() }
+        ctx.evaluateScript("var globalThis = this;")
+        ctx.evaluateScript(iifeJS)
+        if let jsErr { throw AntCanvasError.evaluationFailed(jsErr) }
+
+        var cascadeObjs: [[String: Any]] = []
+        for layer in themeCascade {
+            if let dict = encodeDict(layer) { cascadeObjs.append(dict) }
+        }
+        if let theme, let dict = encodeDict(theme) {
+            cascadeObjs.append(dict)
+        }
+
+        let opts: [String: Any] = [
+            "cssText": css,
+            "runtimeJs": runtimeJS,
+            "themeCascade": cascadeObjs,
+            "standalone": true,
+        ]
+        guard let fn = ctx.objectForKeyedSubscript("AntCanvas")?.objectForKeyedSubscript("compileDocument"),
+              let out = fn.call(withArguments: [markdown, opts])
+        else {
+            throw AntCanvasError.evaluationFailed(jsErr ?? "compileDocument unavailable")
+        }
+        if let jsErr { throw AntCanvasError.evaluationFailed(jsErr) }
+        let html = out.toString() ?? ""
+        guard html.hasPrefix("<!doctype html>") else {
+            throw AntCanvasError.evaluationFailed("Unexpected HTML output")
+        }
+        return html
+        #else
+        throw AntCanvasError.runtimeUnavailable
+        #endif
+    }
+
+    /// Builds a self-contained HTML document for rendering a single canvas block inside
+    /// a `WKWebView` (for Swarm Markdown previews and chat messages), with auto-height reporting
+    /// and native `webkit.messageHandlers.antCanvas` Copy/Save actions.
+    public static func embedHTML(block: String, theme: AntCanvasTheme? = nil) -> String {
+        let blockJSON = encodeJSONString(block)
+        let themeJSON = theme.flatMap { encodeJSONString($0) } ?? "null"
+        let isDark = (theme?.preset == "dark")
+        let bg = theme?.bg ?? (isDark ? "#101216" : "#fbfaf4")
+        let safeBundle = bundleJS.replacingOccurrences(of: "</script>", with: "<\\/script>", options: .caseInsensitive)
+
+        return """
+        <!doctype html>
+        <html lang="en" data-av-theme="\(isDark ? "dark" : "light")">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="\(isDark ? "dark" : "light")">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:;">
+        <style>
+        html, body { margin: 0; padding: 0; background: \(bg); overflow: hidden; }
+        #av-host > .av-card { margin: 0; }
+        </style>
+        </head>
+        <body>
+        <div id="av-host"></div>
+        <script>
+        \(safeBundle)
+        (function() {
+          var host = document.getElementById("av-host");
+          var src = \(blockJSON);
+          var theme = \(themeJSON);
+          if (window.AntCanvas && host) {
+            window.AntCanvas.mountCanvas(host, src, theme ? { theme: theme } : {});
+          }
+          var lastH = 0;
+          function reportHeight() {
+            var h = Math.ceil(document.documentElement.scrollHeight || host.offsetHeight || 120);
+            if (h !== lastH && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.antCanvas) {
+              lastH = h;
+              window.webkit.messageHandlers.antCanvas.postMessage({ action: "resize", height: h });
+            }
+          }
+          if (typeof ResizeObserver !== "undefined" && host) {
+            new ResizeObserver(reportHeight).observe(host);
+          }
+          window.addEventListener("load", reportHeight);
+          setTimeout(reportHeight, 40);
+          setTimeout(reportHeight, 180);
+        })();
+        </script>
+        </body>
+        </html>
+        """
+    }
+
+    /// Injects the offline `ant-canvas` bundle into any standalone HTML artifact that references
+    /// `ant-canvas.bundle.js` (or `ant-canvas.js`), so artifacts render offline inside WKWebView.
+    public static func injectBundle(into html: String) -> String {
+        guard !bundleJS.isEmpty else { return html }
+        let safeBundle = bundleJS.replacingOccurrences(of: "</script>", with: "<\\/script>", options: .caseInsensitive)
+        let inlineScript = "<script>\(safeBundle)</script>"
+        let pattern = #"<script\b[^>]*\bsrc=["'][^"']*ant-canvas(?:\.bundle|\.iife)?\.js["'][^>]*>\s*</script>"#
+        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            let range = NSRange(html.startIndex..<html.endIndex, in: html)
+            if regex.firstMatch(in: html, range: range) != nil {
+                return regex.stringByReplacingMatches(
+                    in: html,
+                    range: range,
+                    withTemplate: NSRegularExpression.escapedTemplate(for: inlineScript)
+                )
+            }
+        }
+        return html
+    }
+
+    private static func encodeDict<T: Encodable>(_ value: T) -> [String: Any]? {
+        guard let data = try? JSONEncoder().encode(value),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              !obj.isEmpty
+        else { return nil }
+        return obj
+    }
+
+    private static func encodeJSONString<T: Encodable>(_ value: T) -> String {
+        guard let data = try? JSONEncoder().encode(value),
+              let str = String(data: data, encoding: .utf8)
+        else { return "null" }
+        return str.replacingOccurrences(of: "<", with: "\\u003c")
+    }
+}

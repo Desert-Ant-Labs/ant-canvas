@@ -4,7 +4,7 @@
  * built-in bundler and enforce our < 25KB gzipped size budget.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,7 +144,14 @@ writeFileSync(resolve(DIST, "ant-canvas.d.ts"), dts, "utf8");
 try { unlinkSync(iifeEntry); } catch {}
 try { unlinkSync(rtEntry); } catch {}
 
-// 6. Report exact sizes & enforce strict size budgets
+// 6. Sync dist artifacts into SwiftPM AntCanvasKit resources so Swift and JS stay byte-identical
+const swiftRes = resolve(ROOT, "Sources", "AntCanvasKit", "Resources");
+mkdirSync(swiftRes, { recursive: true });
+for (const f of ["ant-canvas.iife.js", "ant-canvas.runtime.iife.js", "ant-canvas.bundle.js", "ant-canvas.css"]) {
+  copyFileSync(resolve(DIST, f), resolve(swiftRes, f));
+}
+
+// 7. Report exact sizes & enforce strict size budgets
 const files = [
   "ant-canvas.esm.js",
   "ant-canvas.iife.js",
