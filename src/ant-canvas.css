@@ -508,7 +508,7 @@
 
 .av-kpi-mid {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px 8px;
   margin-top: 7px;
@@ -1393,7 +1393,7 @@ html[data-av-theme="dark"] .av-doc-menu-item .av-icon-moon {
 
 .av-doc-p a,
 .av-doc-list a {
-  color: var(--av-s2);
+  color: var(--av-s1);
   text-underline-offset: 2px;
 }
 

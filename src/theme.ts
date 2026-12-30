@@ -6,35 +6,38 @@ const DEFAULT_MONO =
   '"JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /**
- * Communicative muted color hierarchies:
- * [0] primary (subject), [1] secondary (key comparison), [2] tertiary,
- * [3..8] other 1..6 (calibrated muted stones/neutrals that recede cleanly).
+ * Communicative color hierarchies:
+ * [0] primary (signature highlight color), [1..8] calibrated neutral grayscale steps
+ * so the primary series always stands out without competing hues.
  */
+const NEUTRAL_LIGHT = ["#8a8880", "#aba9a1", "#c6c4bc", "#d9d7d0", "#e6e4de", "#6e6c65", "#9b9991", "#b9b7af"];
+const NEUTRAL_DARK = ["#767b84", "#5a5f68", "#444952", "#353a42", "#2b3038", "#8e939c", "#676c75", "#4f545d"];
+
 export const CHART_PALETTES: Record<ChartPaletteName, { label: string; light: string[]; dark: string[] }> = {
   editorial: {
-    label: "Editorial",
-    light: ["#2a626b", "#6c8f92", "#9eb3ad", "#bdbbb3", "#cfcdc6", "#e1dfd8", "#9c9a92", "#c7c2b9", "#dbd7cf"],
-    dark: ["#6ba6ad", "#8ea699", "#586e75", "#484f58", "#3b414a", "#30353d", "#707780", "#67635d", "#514e4a"],
+    label: "Teal",
+    light: ["#2a626b", ...NEUTRAL_LIGHT],
+    dark: ["#6ba6ad", ...NEUTRAL_DARK],
   },
   sage: {
     label: "Sage",
-    light: ["#2d4a3e", "#68877a", "#9db2a7", "#b6bcb8", "#cacfca", "#dde0dd", "#8d9691", "#c2bdb4", "#d7d3cb"],
-    dark: ["#adb49c", "#6e8a7d", "#4e635a", "#464d4b", "#3a403f", "#2f3433", "#717976", "#65625c", "#504e49"],
+    light: ["#3d6452", ...NEUTRAL_LIGHT],
+    dark: ["#8fb59f", ...NEUTRAL_DARK],
   },
   slate: {
     label: "Slate",
-    light: ["#274463", "#617d99", "#95abc0", "#b4bcc4", "#c9cfd6", "#dce0e5", "#8995a3", "#bebbb5", "#d5d2cd"],
-    dark: ["#93b4d4", "#5f7a96", "#475b70", "#444b54", "#383e47", "#2e333b", "#6f7985", "#636260", "#4f4e4c"],
+    light: ["#36587a", ...NEUTRAL_LIGHT],
+    dark: ["#85add4", ...NEUTRAL_DARK],
   },
   terracotta: {
     label: "Terracotta",
-    light: ["#9a4b39", "#8c7b70", "#b8aba0", "#c4beb6", "#d4d0ca", "#e3e0dc", "#948b83", "#a89f96", "#cdc7bf"],
-    dark: ["#d4836e", "#918075", "#665c55", "#4c4846", "#3e3b3a", "#323030", "#78726e", "#66615d", "#524e4b"],
+    light: ["#9e4e3b", ...NEUTRAL_LIGHT],
+    dark: ["#d4836e", ...NEUTRAL_DARK],
   },
   mono: {
     label: "Monochrome",
-    light: ["#14171a", "#4c535a", "#7d848b", "#a3a9af", "#bfc4c9", "#d6dade", "#666d74", "#91979e", "#cbd0d4"],
-    dark: ["#ecebe4", "#a8abb0", "#787d84", "#585e66", "#454b52", "#363b42", "#8c9198", "#696e75", "#4d535a"],
+    light: ["#1c1b18", ...NEUTRAL_LIGHT],
+    dark: ["#e8e6dd", ...NEUTRAL_DARK],
   },
 };
 
@@ -212,21 +215,12 @@ export function contrastingInk(fillHex: string): string {
   return white >= dark ? "#ffffff" : "#111413";
 }
 
-/** Derive a muted communicative 9-color hierarchy (primary -> secondary -> tertiary -> muted others) from a single user accent hex. */
+/** Derive a communicative 9-color hierarchy (primary accent + calibrated neutral grayscale steps) from a single user accent hex. */
 export function deriveSeriesFromAccent(accentHex: string, isDark: boolean): string[] {
   const rgb = parseHex(accentHex);
-  const fallback = isDark ? SERIES_DARK : SERIES_LIGHT;
-  if (!rgb) return [...fallback];
-  const { h, s, l } = rgbToHsl(rgb);
-  const baseL = isDark ? Math.max(0.56, Math.min(0.74, l)) : Math.max(0.24, Math.min(0.44, l));
-  const softS = Math.max(0.10, Math.min(0.32, s * 0.52));
-  const paleS = Math.max(0.06, Math.min(0.20, s * 0.30));
-  return [
-    accentHex,
-    rgbToHex(hslToRgb(h + 10, softS, isDark ? Math.max(0.46, baseL - 0.12) : Math.min(0.56, baseL + 0.16))),
-    rgbToHex(hslToRgb(h + 18, paleS, isDark ? Math.max(0.36, baseL - 0.22) : Math.min(0.68, baseL + 0.28))),
-    ...fallback.slice(3),
-  ];
+  const neutrals = isDark ? NEUTRAL_DARK : NEUTRAL_LIGHT;
+  if (!rgb) return [isDark ? SERIES_DARK[0] : SERIES_LIGHT[0], ...neutrals];
+  return [accentHex, ...neutrals];
 }
 
 function rgbaFromHex(hex: string, alpha: number): string {

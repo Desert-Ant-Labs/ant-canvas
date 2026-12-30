@@ -83,8 +83,8 @@ export function renderTable(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOp
           let inlineStyle = "";
           if (spec.heatmap && stat.isNumeric && cell.value !== null && stat.max > stat.min) {
             const norm = (cell.value - stat.min) / (stat.max - stat.min);
-            const alpha = (0.04 + norm * 0.11).toFixed(3);
-            inlineStyle = ` style="--av-cell-bg:color-mix(in srgb, var(--av-s2) ${Math.round(Number(alpha) * 100)}%, transparent)"`;
+            const alpha = (0.03 + norm * 0.08).toFixed(3);
+            inlineStyle = ` style="--av-cell-bg:color-mix(in srgb, var(--av-s1) ${Math.round(Number(alpha) * 100)}%, transparent)"`;
           }
 
           let inner = esc(cell.text);
