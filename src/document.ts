@@ -318,12 +318,12 @@ ${inlineCss}
 <body class="av-doc-body">
   <div class="av-doc-shell">
     <header class="av-doc-header">
-      <div class="av-doc-header-copy">
+      <div class="av-doc-top-row">
         <h1 class="av-doc-title">${esc(finalTitle)}</h1>
-        ${subtitle ? `<p class="av-doc-subtitle">${esc(subtitle)}</p>` : ""}
-        ${metaParts.length ? `<div class="av-doc-meta">${metaParts.map((m) => `<span>${esc(m)}</span>`).join('<span class="av-dot-sep">·</span>')}</div>` : ""}
+        <div class="av-doc-actions">${toggleBtn}${printBtn}</div>
       </div>
-      <div class="av-doc-actions">${toggleBtn}${printBtn}</div>
+      ${subtitle ? `<p class="av-doc-subtitle">${esc(subtitle)}</p>` : ""}
+      ${metaParts.length ? `<div class="av-doc-meta">${metaParts.map((m) => `<span>${esc(m)}</span>`).join('<span class="av-dot-sep">·</span>')}</div>` : ""}
     </header>
     ${tocHtml}
     <main class="av-doc-main">

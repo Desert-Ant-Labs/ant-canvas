@@ -43,12 +43,12 @@ ${E}
 <body class="av-doc-body">
   <div class="av-doc-shell">
     <header class="av-doc-header">
-      <div class="av-doc-header-copy">
+      <div class="av-doc-top-row">
         <h1 class="av-doc-title">${L(F)}</h1>
-        ${j?`<p class="av-doc-subtitle">${L(j)}</p>`:""}
-        ${N.length?`<div class="av-doc-meta">${N.map((C)=>`<span>${L(C)}</span>`).join('<span class="av-dot-sep">·</span>')}</div>`:""}
+        <div class="av-doc-actions">${B}${W}</div>
       </div>
-      <div class="av-doc-actions">${B}${W}</div>
+      ${j?`<p class="av-doc-subtitle">${L(j)}</p>`:""}
+      ${N.length?`<div class="av-doc-meta">${N.map((C)=>`<span>${L(C)}</span>`).join('<span class="av-dot-sep">·</span>')}</div>`:""}
     </header>
     ${O}
     <main class="av-doc-main">
