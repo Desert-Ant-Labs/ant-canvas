@@ -1039,6 +1039,49 @@ test("Swarm 0.4.0 feedback: narrow-pane flow auto-tb + 11px min-width floor and 
   assert.ok(Number(vbNarrow[2]) > Number(vbNarrow[1]), "narrow 290px pane auto-flips 6-rank LR flow to vertical TB");
   assert.ok(/min-width:\d+px/.test(narrowHtml), "flow SVG emits min-width floor to keep text >= 11px");
 
+  // TB-flipped flow must center its nodes symmetrically inside the SVG viewBox (no artificial 320px right pad)
+  const narrowW = Number(vbNarrow[1]);
+  const nodeCenters = [...narrowHtml.matchAll(/<text class="av-flow-label" x="([\d.]+)"/g)].map((m) => Number(m[1]));
+  assert.ok(nodeCenters.length === 6, "all 6 flow nodes rendered");
+  for (const cx of nodeCenters) {
+    assert.ok(
+      Math.abs(cx - narrowW / 2) <= 1,
+      `TB flow node label x=${cx} must sit centered in viewBox width=${narrowW} (center=${narrowW / 2})`
+    );
+  }
+  assert.ok(narrowW < 240, `single-column TB flow viewBox width (${narrowW}) should stay tight, not padded to 320`);
+
+  // TB flow with a long forward edge label stays centered without clipping left/right
+  const labeledTb = renderCanvas(
+    "type: flow\ndirection: tb\n---\nA[Start] -->|authenticated streaming payload| B[Done]",
+    { width: 290 }
+  );
+  const vbLabeled = labeledTb.match(/av-flow-svg"\s+viewBox="0 0 (\d+) (\d+)"/);
+  assert.ok(vbLabeled);
+  const labeledW = Number(vbLabeled[1]);
+  const edgeLabelBg = labeledTb.match(/av-flow-edge-bg" x="([-\d.]+)" y="[^"]+" width="([\d.]+)"/);
+  assert.ok(edgeLabelBg);
+  assert.ok(Number(edgeLabelBg[1]) >= 16, `TB edge label x=${edgeLabelBg[1]} must stay inside left margin`);
+  assert.ok(
+    Number(edgeLabelBg[1]) + Number(edgeLabelBg[2]) <= labeledW - 16,
+    `TB edge label right edge must stay inside viewBox width=${labeledW}`
+  );
+
+  // TB self-loop with a long label stays centered without clipping left or padding right
+  const selfLoopTb = renderCanvas(
+    "type: flow\ndirection: tb\n---\nA[Retry] -> A: exponential backoff retry loop",
+    { width: 290 }
+  );
+  const vbSelf = selfLoopTb.match(/av-flow-svg"\s+viewBox="0 0 (\d+) (\d+)"/);
+  assert.ok(vbSelf);
+  const selfW = Number(vbSelf[1]);
+  const selfNodeX = selfLoopTb.match(/<text class="av-flow-label" x="([\d.]+)"/);
+  const selfBg = selfLoopTb.match(/av-flow-edge-bg" x="([-\d.]+)" y="[^"]+" width="([\d.]+)"/);
+  assert.ok(selfNodeX && selfBg);
+  assert.ok(Math.abs(Number(selfNodeX[1]) - selfW / 2) <= 1, "TB self-loop node stays centered");
+  assert.ok(Number(selfBg[1]) >= 16, `TB self-loop label x=${selfBg[1]} must not clip left`);
+  assert.ok(Number(selfBg[1]) + Number(selfBg[2]) <= selfW - 16, `TB self-loop label must fit inside viewBox width=${selfW}`);
+
   // 2. Lower-is-better KPI deltas (latency, memory, cost, error) color negative deltas green and positive red,
   //    while higher-is-better metrics (revenue, savings) stay standard and explicit Better/Tone column overrides cleanly.
   const kpiHtml = renderCanvas([

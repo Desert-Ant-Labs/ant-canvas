@@ -7,18 +7,19 @@
  *   - Multilingual / RTL scripts (Arabic, Japanese, Greek, Polish)
  *   - 500-row table sort + filter performance & DOM interaction verification
  *   - Wide (1200px) and narrow mobile/Swarm pane (390px) viewports
- * Saves retina PNGs into /Volumes/PV-2TB/dal-tmp/harness-review/ant-canvas-previews/ for visual inspection.
+ * Saves retina PNGs into $OUT_DIR (default: <os.tmpdir()>/ant-canvas-previews/) for visual inspection.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileDocument } from "../dist/ant-canvas.esm.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = resolve(ROOT, "dist");
-const OUT_DIR = "/Volumes/PV-2TB/dal-tmp/harness-review/ant-canvas-previews";
+const OUT_DIR = process.env.OUT_DIR ? resolve(process.env.OUT_DIR) : resolve(tmpdir(), "ant-canvas-previews");
 mkdirSync(OUT_DIR, { recursive: true });
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

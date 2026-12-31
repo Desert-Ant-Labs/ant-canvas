@@ -568,7 +568,7 @@ function layoutFlowGraph(graph: FlowGraph, compact: boolean): {
     const rowWidths = layers.map(
       (layer) => layer.reduce((s, id) => s + positioned.get(id)!.w, 0) + Math.max(0, layer.length - 1) * laneGap
     );
-    const maxRowW = Math.max(...rowWidths, 140);
+    const maxRowW = Math.max(...rowWidths, 0);
 
     let cy = padTop;
     for (let r = 0; r < layers.length; r++) {
@@ -613,6 +613,10 @@ function layoutFlowGraph(graph: FlowGraph, compact: boolean): {
     }
   }
 
+  const allLeft = [
+    ...Array.from(positioned.values()).map((p) => p.x),
+    ...groupBoxes.map((g) => g.x),
+  ];
   const allRight = [
     ...Array.from(positioned.values()).map((p) => p.x + p.w),
     ...groupBoxes.map((g) => g.x + g.w),
@@ -622,10 +626,39 @@ function layoutFlowGraph(graph: FlowGraph, compact: boolean): {
     ...groupBoxes.map((g) => g.y + g.h),
   ];
 
-  const maxBackLabelW = graph.edges.reduce((mx, e, idx) => (backEdgeIndices.has(idx) && e.label ? Math.max(mx, e.label.length * 6.5) : mx), 0);
+  const minLeft = allLeft.length ? Math.min(...allLeft) : padX;
+  const maxRight = allRight.length ? Math.max(...allRight) : padX;
+  const tbBackCount = graph.edges.reduce((n, e, idx) => (backEdgeIndices.has(idx) && e.from !== e.to ? n + 1 : n), 0);
+  const maxBackLabelW = graph.edges.reduce(
+    (mx, e, idx) => (backEdgeIndices.has(idx) && e.from !== e.to && e.label ? Math.max(mx, e.label.length * 6.5) : mx),
+    0
+  );
   const extraRight =
-    hasBackEdges && graph.direction === "tb" ? 42 + Math.max(0, backCount - 1) * 18 + Math.ceil(maxBackLabelW * 0.5) : 0;
-  const width = Math.max(320, Math.ceil(Math.max(...allRight, 280) + padX + extraRight));
+    tbBackCount > 0 && graph.direction === "tb" ? 42 + Math.max(0, tbBackCount - 1) * 18 + Math.ceil(maxBackLabelW * 0.5) : 0;
+  // Account for TB forward and self-loop edge labels that may extend past node edges
+  let leftExtent = minLeft;
+  let rightExtent = maxRight + extraRight;
+  if (graph.direction === "tb") {
+    for (let idx = 0; idx < graph.edges.length; idx++) {
+      const e = graph.edges[idx];
+      if (!e.label || (e.from !== e.to && backEdgeIndices.has(idx))) continue;
+      const a = positioned.get(e.from);
+      const b = positioned.get(e.to);
+      if (!a || !b || (e.from !== e.to && b.rank <= a.rank)) continue;
+      const lx = e.from === e.to ? a.x + a.w / 2 : (a.x + a.w / 2 + b.x + b.w / 2) / 2;
+      const halfW = Math.max(28, e.label.length * 6.2 + 12) / 2 + 2;
+      leftExtent = Math.min(leftExtent, lx - halfW);
+      rightExtent = Math.max(rightExtent, lx + halfW);
+    }
+  }
+  const sidePad = hasGroups ? 16 : padX;
+  const rawW = Math.ceil(rightExtent - leftExtent + sidePad * 2);
+  const width = Math.max(120, rawW);
+  const recenterX = sidePad - leftExtent + (width - rawW) / 2;
+  if (Math.abs(recenterX) > 0.1) {
+    for (const pn of positioned.values()) pn.x += recenterX;
+    for (const gb of groupBoxes) gb.x += recenterX;
+  }
   const height = Math.max(120, Math.ceil(Math.max(...allBottom, 90) + padBottom));
 
   return { positioned, backEdgeIndices, groupBoxes, width, height };
