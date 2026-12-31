@@ -399,7 +399,7 @@ public enum AntCanvasKit {
         #endif
     }
 
-    /// Compiles a Scratchpad (`html`, `svg`, or `canvas`) into a strict-CSP offline HTML document
+    /// Compiles a Scratchpad (`app`, `html`, `svg`, or `canvas`) into a strict-CSP offline HTML document
     /// with preloaded `--av-*` design kit, `window.AntSketch`, and live theme/PNG/error `postMessage` bridge.
     public static func buildScratchpadHTML(
         kind: String,
@@ -416,7 +416,7 @@ public enum AntCanvasKit {
             }
             var spec: [String: Any] = ["kind": kind, "content": content]
             if let title { spec["title"] = title }
-            let needsCanvas = includeCanvas || kind == "canvas" || content.contains("AntCanvas")
+            let needsCanvas = includeCanvas || kind == "canvas" || kind == "app" || content.contains("AntCanvas")
             var opts: [String: Any] = [
                 "includeCanvas": includeCanvas,
             ]

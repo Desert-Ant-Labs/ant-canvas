@@ -113,6 +113,24 @@ import Testing
     #expect(html.contains("window.AntSketch"))
     #expect(html.contains("Latency Simulator"))
     #expect(html.contains("data-theme=\"dark\""))
+
+    let appSpec = """
+    title: Quick Memory Estimator
+    controls:
+      - id: params
+        min: 1
+        max: 70
+        value: 9
+        unit: B
+    ---
+    return { kpis: [{ label: "RAM", value: (params * 0.6).toFixed(1) + " GB", hero: true }], chart: { type: "bar", title: "RAM", labels: ["Weights"], values: [params * 0.6] } };
+    """
+    let appVal = AntCanvasKit.validateScratchpad(kind: "app", content: appSpec)
+    #expect(appVal.isEmpty)
+    let appHtml = try AntCanvasKit.buildScratchpadHTML(kind: "app", content: appSpec, title: "Quick Memory Estimator")
+    #expect(appHtml.contains("id=\"sp-app-root\""))
+    #expect(appHtml.contains("globalThis.AntCanvas"))
+    #expect(appHtml.contains("default-src 'none'"))
 }
 
 @Test func jsExceptionPathDoesNotTriggerExclusivityCrash() {

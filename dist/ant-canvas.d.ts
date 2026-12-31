@@ -208,7 +208,7 @@ export interface DocumentOptions {
   runtimeJs?: string;
 }
 
-export type ScratchpadKind = "html" | "svg" | "canvas";
+export type ScratchpadKind = "html" | "svg" | "canvas" | "app";
 
 export interface ScratchpadSpec {
   kind: ScratchpadKind;
@@ -281,7 +281,9 @@ export declare const SCRATCHPAD_KIT_CSS: string;
 export type FlowGraph = NonNullable<VizSpec["flowGraph"]>;
 export declare function parseViz(source: string): VizSpec;
 export declare function parseFlowGraph(bodyLines: string[], defaultDir?: "lr" | "tb"): FlowGraph;
+export declare function parseAppSpec(rawSource: string, fallbackTitle?: string): { spec?: Record<string, unknown>; error?: string };
 export declare function validateViz(source: string): ValidationResult;
+export declare function validateAppSpec(rawSource: string, fallbackTitle?: string): { valid: boolean; spec?: Record<string, unknown>; issues: ValidationIssue[] };
 export declare function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationResult;
 export declare function normalizeScratchpadSvg(rawSvg: string): string;
 export declare function patchScratchpadContent(source: string, edits: ScratchpadEdit[]): ScratchpadPatchResult;

@@ -1,3 +1,4 @@
+import { parseAppSpec, validateAppSpec } from "./app.js";
 import { compileDocumentHtml, parseDocumentFrontmatter } from "./document.js";
 import { esc } from "./format.js";
 import { parseViz, validateViz } from "./parser.js";
@@ -33,6 +34,8 @@ export {
   hydrateAll,
   hydrateCard,
   listRenderers,
+  parseAppSpec,
+  validateAppSpec,
   normalizeScratchpadSvg,
   parseDocumentFrontmatter,
   parseFlowGraph,
@@ -173,7 +176,22 @@ export interface ImperativeOptions extends RenderOptions {
 }
 
 function normalizeImperativeData(cfg: ImperativeOptions): Array<Record<string, unknown>> | Array<Array<unknown>> {
-  if (Array.isArray(cfg.data)) return cfg.data;
+  if (Array.isArray(cfg.data)) {
+    // Strip stray hex color columns (`color: "#3b82f6"`) that small models occasionally attach to chart rows.
+    if (cfg.data.length > 0 && cfg.data[0] && typeof cfg.data[0] === "object" && !Array.isArray(cfg.data[0])) {
+      return (cfg.data as Array<Record<string, unknown>>).map((row) => {
+        const clean: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(row)) {
+          if (/^(?:color|fill|stroke|hex)$/i.test(k) && typeof v === "string" && /^#?[0-9a-f]{3,8}$/i.test(v.trim())) {
+            continue;
+          }
+          clean[k] = v;
+        }
+        return clean;
+      });
+    }
+    return cfg.data;
+  }
   if (Array.isArray(cfg.rows)) {
     if (Array.isArray(cfg.columns) && cfg.columns.length) {
       return [cfg.columns, ...cfg.rows];
@@ -306,7 +324,9 @@ export function renderChart(
 export const AntCanvas = {
   parseViz,
   parseFlowGraph,
+  parseAppSpec,
   validateViz,
+  validateAppSpec,
   validateScratchpad,
   normalizeScratchpadSvg,
   patchScratchpadContent,

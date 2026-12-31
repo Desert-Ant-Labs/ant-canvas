@@ -711,3 +711,110 @@ test("security & architecture regressions: chained flow colon, named palette, CS
   const lineHtml = renderCanvas(`type: line\ntitle: Growth\nunit: USD\n| Year | Total |\n| 1 | 100000 |\n| 2 | 1710339.358116 |`);
   assert.ok(lineHtml.includes(">$1.7M</text>"), `Expected compact $1.7M direct label in line chart: ${lineHtml.slice(-400)}`);
 });
+
+test("declarative kind='app': YAML + JSON + presets, nested const shadowing, syntax-only host validation, and strict-CSP HTML build", async () => {
+  const { parseAppSpec, validateScratchpad, buildScratchpadHtml } = await import(resolve(DIST, "ant-canvas.esm.js"));
+
+  const yamlApp = `title: Local LLM Memory Estimator
+subtitle: Estimate RAM needed for weights and KV cache
+reset: true
+presets:
+  - label: 9B Q4
+    params: 9
+    bits: 4
+  - label: 35B Q4
+    params: 35
+    bits: 4
+controls:
+  - id: params
+    label: Model Size
+    min: 1
+    max: 70
+    step: 1
+    value: 9
+    unit: B
+  - id: bits
+    label: Quantization
+    options: [2, 4, 8, 16]
+    value: 4
+    unit: -bit
+  - id: flash
+    label: Flash Attention
+    type: toggle
+    value: "false"
+---
+const weights = params * (bits / 8) * 1.08;
+const kv = params * (flash ? 0.01 : 0.025) * 4;
+const total = weights + kv + 0.8;
+return {
+  kpis: [
+    { label: "Total RAM", value: total.toFixed(1) + " GB", hero: true },
+    { label: "Weights", value: weights.toFixed(1) + " GB" }
+  ],
+  chart: { type: "bar", title: "Breakdown", unit: "GB", labels: ["Weights", "KV"], values: [weights, kv] }
+};`;
+
+  const parsed = parseAppSpec(yamlApp);
+  assert.ok(parsed.spec);
+  assert.equal(parsed.spec.controls.length, 3);
+  assert.equal(parsed.spec.controls[0].type, "range");
+  assert.equal(parsed.spec.controls[1].type, "segmented");
+  assert.equal(parsed.spec.controls[2].type, "toggle");
+  assert.equal(parsed.spec.controls[2].value, false, 'quoted "false" must parse as boolean false');
+  assert.equal(parsed.spec.presets.length, 2);
+
+  const valid = validateScratchpad({ kind: "app", content: yamlApp });
+  assert.equal(valid.valid, true, JSON.stringify(valid.issues));
+
+  // Nested closure lets small models re-declare `const params = ...` without SyntaxError
+  const shadowOk = validateScratchpad({
+    kind: "app",
+    content: `title: Shadow\ncontrols:\n  - id: modelSize\n    min: 1\n    max: 70\n    value: 9\nconst modelSize = state.modelSize;\nreturn { kpis: [{ label: "Size", value: modelSize + "B" }] };`,
+  });
+  assert.equal(shadowOk.valid, true, JSON.stringify(shadowOk.issues));
+
+  // Host validation MUST be syntax-only (never executes untrusted JS on host)
+  let ranOnHost = false;
+  globalThis.__ANT_CANVAS_SHOULD_NOT_RUN = () => { ranOnHost = true; };
+  try {
+    const noExec = validateScratchpad({
+      kind: "app",
+      content: `controls:\n  - id: x\n    min: 1\n    max: 10\n    value: 5\n---\n({}).constructor.constructor("globalThis.__ANT_CANVAS_SHOULD_NOT_RUN()")();\nreturn { kpis: [{ label: "X", value: x }] };`,
+    });
+    assert.equal(noExec.valid, true);
+    assert.equal(ranOnHost, false, "validateScratchpad MUST NOT execute untrusted app JS on host");
+  } finally {
+    delete globalThis.__ANT_CANVAS_SHOULD_NOT_RUN;
+  }
+
+  // Syntax error & missing return are caught cleanly
+  const badSyntax = validateScratchpad({
+    kind: "app",
+    content: `controls:\n  - id: x\n    min: 1\n    max: 10\n    value: 5\n---\nfor (let i = 0 i < x i++) {}\nreturn { kpis: [] };`,
+  });
+  assert.equal(badSyntax.valid, false);
+  assert.ok(badSyntax.issues.some((i) => /App JS syntax error/i.test(i.message)));
+
+  const noReturn = validateScratchpad({
+    kind: "app",
+    content: `controls:\n  - id: x\n    min: 1\n    max: 10\n    value: 5\n---\nconst y = x * 2;`,
+  });
+  assert.equal(noReturn.valid, false);
+
+  // JSON object form also works cleanly
+  const jsonApp = JSON.stringify({
+    title: "Quick Tip",
+    controls: [{ id: "bill", label: "Bill", min: 10, max: 500, value: 100, prefix: "$" }],
+    compute: `return { kpis: [{ label: "Tip 20%", value: usd(bill * 0.2) }] };`,
+  });
+  const validJson = validateScratchpad({ kind: "app", content: jsonApp });
+  assert.equal(validJson.valid, true, JSON.stringify(validJson.issues));
+
+  // Strict-CSP HTML output embeds __compute with zero eval and presets
+  const html = buildScratchpadHtml({ kind: "app", title: "VRAM", content: yamlApp }, { theme: { preset: "dark" }, preferDark: true });
+  assert.ok(html.includes("default-src 'none'"));
+  assert.ok(html.includes("function __compute(__s,fmt,usd)"));
+  assert.ok(html.includes('id="sp-app-root"'));
+  assert.ok(html.includes("9B Q4"));
+  assert.ok(html.includes('data-av-theme="dark"'));
+});

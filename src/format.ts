@@ -142,6 +142,10 @@ const CURRENCY_UNIT_PREFIX: Record<string, string> = {
   usd: "$",
   gbp: "\u00a3",
   jpy: "\u00a5",
+  "$": "$",
+  "\u20ac": "\u20ac",
+  "\u00a3": "\u00a3",
+  "\u00a5": "\u00a5",
 };
 
 /** Normalize compound units such as "K EUR", "EUR K", "M USD", "€K", or "EUR" into clean prefix + suffix. */

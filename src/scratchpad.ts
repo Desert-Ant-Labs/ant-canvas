@@ -5,6 +5,7 @@
  * Shared across Desert Ant CLI Web Chat, standalone HTML export, and Swift AntCanvasKit.
  */
 
+import { buildAppRuntimeHtml, validateAppSpec } from "./app.js";
 import { esc, escAttr } from "./format.js";
 import { validateViz } from "./parser.js";
 import { resolveTheme, themeToCssVars } from "./theme.js";
@@ -33,6 +34,7 @@ const STRICT_CSP =
  */
 export const SCRATCHPAD_KIT_CSS = [
   "*,*::before,*::after{box-sizing:border-box}",
+  "[hidden]{display:none!important}",
   ":root{--av-text:var(--av-ink);--av-card:var(--av-surface);--av-bg-card:var(--av-surface);--av-primary:var(--av-s1,#2a626b)}",
   "html,body{margin:0;padding:0;background:var(--av-bg);color:var(--av-ink);font:13.5px/1.5 var(--av-font);-webkit-font-smoothing:antialiased}",
   "body{padding:20px 22px 26px}",
@@ -85,6 +87,7 @@ export const SCRATCHPAD_KIT_CSS = [
   "input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{transform:scale(1.08);box-shadow:0 0 0 4px color-mix(in srgb,var(--av-s1,#2a626b) 18%,transparent),0 1px 3px rgba(0,0,0,.22)}",
   "input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--av-surface);border:2.5px solid var(--av-s1,#2a626b);box-shadow:0 1px 3px rgba(0,0,0,.18)}",
   "table{width:100%;border-collapse:collapse;font-size:.81rem;font-variant-numeric:tabular-nums}th,td{padding:8px 10px;border-bottom:1px solid var(--av-border);text-align:left}th{font-size:.73rem;color:var(--av-muted);font-weight:600}",
+  ".sp-switch{position:relative;width:36px;height:20px;padding:0;border-radius:999px;background:var(--av-border);border:1px solid var(--av-border);flex:0 0 auto}.sp-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--av-surface);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .14s}.sp-switch[aria-checked='true']{background:var(--av-s1,#2a626b);border-color:transparent}.sp-switch[aria-checked='true']::after{transform:translateX(16px)}",
   ".sp-svg-stage{display:flex;align-items:center;justify-content:center;width:100%;min-height:140px;padding:18px}.sp-svg-stage>svg{width:100%;max-height:76vh;height:auto}.sp-svg-stage svg text:not([fill]){fill:var(--av-ink)}",
 ].join("");
 
@@ -130,7 +133,8 @@ function countTagBalance(html: string, tag: string): number {
  */
 export function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationResult {
   const issues: ValidationIssue[] = [];
-  const kind: ScratchpadKind = spec.kind === "svg" || spec.kind === "canvas" ? spec.kind : "html";
+  const kind: ScratchpadKind =
+    spec.kind === "svg" || spec.kind === "canvas" || spec.kind === "app" ? spec.kind : "html";
   const content = String(spec.content ?? "").trim();
 
   if (!content) {
@@ -157,6 +161,12 @@ export function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationRe
       severity: "error",
       message: "Redirects (<meta refresh>, <base>, <form action>) are blocked in Scratchpad.",
     });
+  }
+
+  if (kind === "app") {
+    const appRes = validateAppSpec(content, spec.title || "");
+    issues.push(...appRes.issues);
+    return { valid: !issues.some((i) => i.severity === "error"), kind, issues };
   }
 
   if (kind === "html" && RAW_CANVAS_FENCE_RE.test(content)) {
@@ -460,7 +470,8 @@ export function buildScratchpadHtml(spec: ScratchpadSpec, opts: ScratchpadBuildO
   const cssVars = themeToCssVars(theme);
   const darkAttr = theme.isDark ? "dark" : "light";
   const safeTitle = esc(spec.title || "Scratchpad");
-  const kind: ScratchpadKind = spec.kind === "svg" || spec.kind === "canvas" ? spec.kind : "html";
+  const kind: ScratchpadKind =
+    spec.kind === "svg" || spec.kind === "canvas" || spec.kind === "app" ? spec.kind : "html";
   const raw = String(spec.content ?? "").trim();
 
   const canvasScriptSrcRe = new RegExp(
@@ -470,6 +481,7 @@ export function buildScratchpadHtml(spec: ScratchpadSpec, opts: ScratchpadBuildO
   const needsCanvas =
     Boolean(opts.includeCanvas) ||
     kind === "canvas" ||
+    kind === "app" ||
     /\bAntCanvas\b/.test(raw) ||
     canvasScriptSrcRe.test(raw);
   canvasScriptSrcRe.lastIndex = 0;
@@ -507,6 +519,10 @@ export function buildScratchpadHtml(spec: ScratchpadSpec, opts: ScratchpadBuildO
     const themeJson = JSON.stringify(opts.theme || { preset: darkAttr, palette: theme.palette }).replace(/</g, "\\u003c");
     const mountScript = `<script>(function(){var h=document.getElementById("sp-canvas-host"),W=0;function M(){if(!window.AntCanvas||!h)return;var c=Math.round(h.clientWidth||document.documentElement.clientWidth||0),w=c>120?Math.max(270,Math.min(760,c-36)):0;if(W>0&&Math.abs(w-W)<24)return;W=w;var o={theme:${themeJson},inheritTheme:true};if(w>0)o.width=w;AntCanvas.mountCanvas(h,${blockJson},o);if(window.AntSketch)AntSketch.reportHeight();}M();if(typeof ResizeObserver!=="undefined"&&h)new ResizeObserver(M).observe(h);})();${CLOSE_SCRIPT_TAG}`;
     return wrapShell(`<div class="sp-root"><div id="sp-canvas-host"></div></div>${mountScript}`);
+  }
+
+  if (kind === "app") {
+    return wrapShell(buildAppRuntimeHtml(raw, spec.title || ""));
   }
 
   // kind === "html": ALWAYS emit our strict-CSP prologue first, unwrapping full docs safely.

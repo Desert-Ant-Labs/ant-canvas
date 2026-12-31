@@ -208,7 +208,7 @@ export interface DocumentOptions {
   runtimeJs?: string;
 }
 
-export type ScratchpadKind = "html" | "svg" | "canvas";
+export type ScratchpadKind = "html" | "svg" | "canvas" | "app";
 
 export interface ScratchpadSpec {
   kind: ScratchpadKind;
