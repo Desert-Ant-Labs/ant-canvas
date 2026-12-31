@@ -696,7 +696,26 @@ export function renderFlow(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpt
   }
 
   const compact = Boolean(opts?.compact);
-  const { positioned, backEdgeIndices, groupBoxes, width, height } = layoutFlowGraph(graph, compact);
+  let activeGraph = graph;
+  let layout = layoutFlowGraph(activeGraph, compact);
+  // Keep node labels >= 11px in narrow panes (e.g. 310pt mobile/side panels):
+  // flip lr -> tb when lr would scale 12.5px labels below 11px.
+  const minTextScale = 11 / 12.5;
+  if (
+    activeGraph.direction === "lr" &&
+    opts?.width &&
+    opts.width > 0 &&
+    Math.ceil(layout.width * minTextScale) > opts.width
+  ) {
+    const tbGraph: FlowGraph = { ...graph, direction: "tb" };
+    const tbLayout = layoutFlowGraph(tbGraph, compact);
+    if (tbLayout.width < layout.width) {
+      activeGraph = tbGraph;
+      layout = tbLayout;
+    }
+  }
+  const { positioned, backEdgeIndices, groupBoxes, width, height } = layout;
+  const minReadableW = Math.ceil(width * minTextScale);
   const markerId = nextId("av-arr");
   const markerStartId = `${markerId}-s`;
 
@@ -745,7 +764,7 @@ export function renderFlow(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpt
         d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${(sx + 14).toFixed(1)} ${(sy - 32).toFixed(1)} ${(ex - 14).toFixed(1)} ${(sy - 32).toFixed(1)} ${ex.toFixed(1)} ${(sy - 2).toFixed(1)}`;
         lx = a.x + a.w / 2;
         ly = sy - 28;
-      } else if (graph.direction === "lr") {
+      } else if (activeGraph.direction === "lr") {
         if (isBack || b.rank <= a.rank) {
           // Route lower-half feedback loops cleanly BELOW all nodes, upper-half cleanly ABOVE all nodes
           const routeBelow = a.y + a.h / 2 > b.y + b.h / 2 + 8;
@@ -864,7 +883,7 @@ export function renderFlow(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpt
     .join("");
 
   const svg =
-    `<svg class="av-svg av-flow-svg" viewBox="0 0 ${width} ${height}" style="max-width:${width}px;margin:0 auto" role="img" aria-label="${escAttr(spec.title || "Flow diagram")}">` +
+    `<svg class="av-svg av-flow-svg" viewBox="0 0 ${width} ${height}" style="min-width:${minReadableW}px;max-width:${width}px;margin:0 auto" role="img" aria-label="${escAttr(spec.title || "Flow diagram")}">` +
       defs +
       groupsSvg +
       edgesSvg +

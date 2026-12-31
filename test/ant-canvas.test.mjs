@@ -1021,3 +1021,41 @@ test("declarative kind=app resilience: Gemma for-loops, destructuring, camelCase
   });
   assert.ok(destructuredFn.includes("return calc(state);"), "destructured single-object param must pass state");
 });
+
+test("Swarm 0.4.0 feedback: narrow-pane flow auto-tb + 11px min-width floor and lower-is-better KPI deltas", () => {
+  // 1. 6-rank LR flow in a 310pt pane flips to TB and sets min-width to keep node labels >= 11px
+  const sixRankFlow = [
+    "type: flow",
+    "direction: lr",
+    "---",
+    "A[Capture] -> B[Transcribe] -> C[Redact] -> D[Summarize] -> E[Index] -> F[(Store)]",
+  ].join("\n");
+  const wideHtml = renderCanvas(sixRankFlow, { width: 1200 });
+  const narrowHtml = renderCanvas(sixRankFlow, { width: 290 });
+  const vbWide = wideHtml.match(/av-flow-svg"\s+viewBox="0 0 (\d+) (\d+)"/);
+  const vbNarrow = narrowHtml.match(/av-flow-svg"\s+viewBox="0 0 (\d+) (\d+)"/);
+  assert.ok(vbWide && vbNarrow);
+  assert.ok(Number(vbWide[1]) > Number(vbWide[2]), "wide pane keeps horizontal LR layout");
+  assert.ok(Number(vbNarrow[2]) > Number(vbNarrow[1]), "narrow 290px pane auto-flips 6-rank LR flow to vertical TB");
+  assert.ok(/min-width:\d+px/.test(narrowHtml), "flow SVG emits min-width floor to keep text >= 11px");
+
+  // 2. Lower-is-better KPI deltas (latency, memory, cost, error) color negative deltas green and positive red,
+  //    while higher-is-better metrics (revenue, savings) stay standard and explicit Better/Tone column overrides cleanly.
+  const kpiHtml = renderCanvas([
+    "type: kpi",
+    "| Metric | Value | Delta | Better |",
+    "| --- | --- | --- | --- |",
+    "| First token | 18ms | -20ms | |",
+    "| Memory | 2.5GB | -1.2GB | |",
+    "| Error rate | 2.1% | +0.6% | |",
+    "| Cost savings | $14K | +$3K | |",
+    "| Custom metric | 42 | -5 | lower |",
+    "| Flat metric | 10 | 0% | |",
+  ].join("\n"));
+  assert.ok(kpiHtml.includes('is-positive">-20ms</span>'), "First token -20ms must be positive");
+  assert.ok(kpiHtml.includes('is-positive">-1.2GB</span>'), "Memory -1.2GB must be positive");
+  assert.ok(kpiHtml.includes('is-negative">+0.6%</span>'), "Error rate +0.6% must be negative");
+  assert.ok(kpiHtml.includes('is-positive">+$3K</span>'), "Cost savings +$3K must stay positive");
+  assert.ok(kpiHtml.includes('is-positive">-5</span>'), "Explicit Better=lower column must invert sign");
+  assert.ok(kpiHtml.includes('is-neutral">0%</span>'), "Zero delta must be neutral");
+});

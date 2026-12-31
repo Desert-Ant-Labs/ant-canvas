@@ -113,12 +113,42 @@ function renderSparklineSvg(values: number[], tone: "positive" | "negative" | "n
   );
 }
 
-function deltaTone(raw: string): "positive" | "negative" | "neutral" {
+const HIGHER_BETTER_RE =
+  /\b(savings?|revenue|arr|mrr|margin|profit|cash|runway|budget|capacity|free|remaining|speedup|throughput|tok\/s|qps|fps|accuracy|score|uptime|retention|nrr|nps|conversion|growth|hit\s*rate|battery)\b/i;
+
+const LOWER_BETTER_RE =
+  /\b(latency|ttft|first\s*token|p[59][059]|response\s*time|load\s*time|duration|delay|overhead|memory|ram|vram|footprint|size|disk|storage|bundle|cost|spend|burn|expense|price|bill|churn|errors?|failures?|bugs?|defects?|crash(?:es)?|timeouts?|loss|leaks?|mttr|downtime|incidents?|debt|risk|power|watts?|energy)\b/i;
+
+function deltaDirection(raw: string): 1 | -1 | 0 {
   const s = raw.trim();
-  if (!s) return "neutral";
-  if (s.startsWith("+") || /^up\b/i.test(s) || /^▲/.test(s)) return "positive";
-  if (s.startsWith("-") || /^down\b/i.test(s) || /^▼/.test(s) || /^\(/.test(s)) return "negative";
-  return "neutral";
+  if (!s) return 0;
+  const num = Number.parseFloat(s.replace(/[^0-9eE.+-]+/g, ""));
+  if (Number.isFinite(num) && Math.abs(num) < 1e-12) return 0;
+  if (s.startsWith("+") || /^up\b/i.test(s) || /^▲/.test(s)) return 1;
+  if (s.startsWith("-") || /^down\b/i.test(s) || /^▼/.test(s) || /^\(/.test(s)) return -1;
+  return 0;
+}
+
+function deltaTone(raw: string, label = "", polarityHint = ""): "positive" | "negative" | "neutral" {
+  const hint = polarityHint.trim().toLowerCase();
+  if (hint === "positive" || hint === "good" || hint === "ok") return "positive";
+  if (hint === "negative" || hint === "bad" || hint === "worse") return "negative";
+  if (hint === "neutral" || hint === "none" || hint === "flat") return "neutral";
+
+  const dir = deltaDirection(raw);
+  if (dir === 0) return "neutral";
+
+  let invert = false;
+  if (/^(?:lower|down|min|less|invert|lower[_ -]?is[_ -]?better)$/.test(hint)) {
+    invert = true;
+  } else if (/^(?:higher|up|max|more|higher[_ -]?is[_ -]?better)$/.test(hint)) {
+    invert = false;
+  } else if (!HIGHER_BETTER_RE.test(label) && (LOWER_BETTER_RE.test(label) || /\d\s*(?:ms|us|µs|ns)\b/i.test(raw))) {
+    invert = true;
+  }
+
+  const effective = invert ? -dir : dir;
+  return effective > 0 ? "positive" : "negative";
 }
 
 function isPlaceholderText(raw: string): boolean {
@@ -131,6 +161,7 @@ export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
   const deltaIdx = lowerHeaders.findIndex((h) => /delta|change|diff|trend|vs\b/.test(h));
   const sparkIdx = lowerHeaders.findIndex((h) => /spark|history|series/.test(h));
   const noteIdx = lowerHeaders.findIndex((h) => /note|detail|sub|context/.test(h));
+  const polarityIdx = lowerHeaders.findIndex((h) => /polarity|better|good|direction|tone/.test(h));
   const valueIdx = 0;
 
   const cols = spec.columns || Math.min(4, Math.max(1, spec.rows.length));
@@ -143,10 +174,11 @@ export function renderKpi(spec: VizSpec, theme: ResolvedTheme, opts?: RenderOpti
       const sparkVals = sparkRaw ? parseSparkline(sparkRaw) : [];
       const rawSub = noteIdx >= 0 ? row.cells[noteIdx]?.text || "" : row.sub;
       const extraSub = isPlaceholderText(rawSub) ? "" : rawSub.trim();
-      const tone = deltaTone(deltaText);
+      const polarityHint = polarityIdx >= 0 ? row.cells[polarityIdx]?.text || "" : "";
+      const tone = deltaTone(deltaText, row.label, polarityHint);
 
-      // Avoid treating a sparkline column as delta if user only had 2 cols (Value + Spark)
-      const showDelta = deltaText && (deltaIdx >= 0 || sparkIdx !== 1) && !sparkRaw;
+      // Avoid treating a sparkline or polarity column as delta if user only had 2 cols
+      const showDelta = deltaText && (deltaIdx >= 0 || (sparkIdx !== 1 && polarityIdx !== 1)) && !sparkRaw;
       const deltaBadge =
         (deltaIdx >= 0 && deltaText) || showDelta
           ? `<span class="av-kpi-delta is-${tone}">${esc(deltaText)}</span>`
