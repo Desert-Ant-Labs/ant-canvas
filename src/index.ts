@@ -254,6 +254,9 @@ function makeHelper(type: string) {
         } else if (typeof targetOrCfg === "string") {
           const swapped = document.querySelector<HTMLElement>(targetOrCfg);
           if (swapped) currentHost = swapped;
+        } else if (hostBefore && !hostBefore.isConnected && hostBefore.id) {
+          const swapped = document.getElementById(hostBefore.id);
+          if (swapped) currentHost = swapped;
         }
         return mounted;
       };

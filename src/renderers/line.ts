@@ -1,4 +1,4 @@
-import { buildAxis, esc, escAttr } from "../format.js";
+import { buildAxis, esc, escAttr, formatCompactNumber } from "../format.js";
 import { estimateTextWidth, resolveVerticalLabels } from "../layout.js";
 import type { RenderOptions, ResolvedTheme, VizSpec } from "../types.js";
 import { nextId, renderLegend, seriesColorVar, wrapCard } from "./chrome.js";
@@ -161,12 +161,12 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
 
   for (let s = 0; s < nSeries; s++) {
     // Split contiguous segments across null gaps cleanly
-    const segments: Array<Array<{ x: number; y: number; rIdx: number; text: string }>> = [];
-    let current: Array<{ x: number; y: number; rIdx: number; text: string }> = [];
+    const segments: Array<Array<{ x: number; y: number; rIdx: number; text: string; val: number }>> = [];
+    let current: Array<{ x: number; y: number; rIdx: number; text: string; val: number }> = [];
     for (let i = 0; i < nRows; i++) {
       const c = spec.rows[i].cells[s];
       if (c && c.value !== null) {
-        current.push({ x: xOf(i), y: yOf(c.value), rIdx: i, text: c.text });
+        current.push({ x: xOf(i), y: yOf(c.value), rIdx: i, text: c.text, val: c.value });
       } else if (current.length > 0) {
         segments.push(current);
         current = [];
@@ -204,11 +204,14 @@ export function renderLineOrArea(rawSpec: VizSpec, theme: ResolvedTheme, opts?: 
     const lastSeg = segments[segments.length - 1];
     if (showDirectLabels && lastSeg && lastSeg.length > 0) {
       const lastPt = lastSeg[lastSeg.length - 1];
+      const rawTxt = String(lastPt.text || "").trim();
+      const looksUnrounded = /^-?\d+\.\d{3,}$/.test(rawTxt) || (/^-?\d{5,}(?:\.\d+)?$/.test(rawTxt));
+      const cleanVal = looksUnrounded ? formatCompactNumber(lastPt.val, spec.unit, prefix) : rawTxt;
       endLabels.push({
         id: s,
         y: lastPt.y,
-        text: nSeries === 1 ? lastPt.text : spec.headers[s],
-        valText: lastPt.text,
+        text: nSeries === 1 ? cleanVal : spec.headers[s],
+        valText: cleanVal,
       });
     }
   }

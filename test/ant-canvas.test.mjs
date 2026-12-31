@@ -705,4 +705,9 @@ test("security & architecture regressions: chained flow colon, named palette, CS
     content: `<div class="card"></div><script>const x = 1; for (let i = 0; i < 10; i++) { void i; }</script>`,
   });
   assert.equal(goodJs.valid, true, JSON.stringify(goodJs.issues));
+
+  // 9. Line chart compact direct label formats unrounded floats cleanly
+  const { renderCanvas } = await import(resolve(DIST, "ant-canvas.esm.js"));
+  const lineHtml = renderCanvas(`type: line\ntitle: Growth\nunit: USD\n| Year | Total |\n| 1 | 100000 |\n| 2 | 1710339.358116 |`);
+  assert.ok(lineHtml.includes(">$1.7M</text>"), `Expected compact $1.7M direct label in line chart: ${lineHtml.slice(-400)}`);
 });
