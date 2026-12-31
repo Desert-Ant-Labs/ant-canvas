@@ -766,12 +766,13 @@ return {
   const valid = validateScratchpad({ kind: "app", content: yamlApp });
   assert.equal(valid.valid, true, JSON.stringify(valid.issues));
 
-  // Nested closure lets small models re-declare `const params = ...` without SyntaxError
+  // Rewriting `const <ctrlId> = ...` to `var` lets small models write `const modelSize = Number(modelSize)` with zero TDZ/SyntaxError
   const shadowOk = validateScratchpad({
     kind: "app",
-    content: `title: Shadow\ncontrols:\n  - id: modelSize\n    min: 1\n    max: 70\n    value: 9\nconst modelSize = state.modelSize;\nreturn { kpis: [{ label: "Size", value: modelSize + "B" }] };`,
+    content: `title: Shadow\ncontrols:\n  - id: modelSize\n    min: 1\n    max: 70\n    value: 9\nconst modelSize = Number(modelSize);\nreturn { kpis: [{ label: "Size", value: modelSize + "B" }] };`,
   });
   assert.equal(shadowOk.valid, true, JSON.stringify(shadowOk.issues));
+  assert.ok(parseAppSpec(`controls:\n  - id: modelSize\n    min: 1\n    max: 70\n    value: 9\n---\nconst modelSize = Number(modelSize);\nreturn { kpis: [] };`).spec.compute.includes("var modelSize ="));
 
   // Host validation MUST be syntax-only (never executes untrusted JS on host)
   let ranOnHost = false;
