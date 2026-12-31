@@ -144,3 +144,7 @@ npm run test:visual  # Capture retina Chrome previews and run live CDP DOM inter
 npm run check        # Run build, unit tests, and Chrome verification together
 swift test           # Run SwiftPM AntCanvasKit tests on macOS
 ```
+
+## License
+
+[Desert Ant Labs Source-Available License](https://license.desertant.com/). The link has the full terms. For licensing, email <licensing@desertant.com>.
