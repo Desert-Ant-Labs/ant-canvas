@@ -329,12 +329,85 @@ function canCompileCompute(code: string, bindings: string): boolean {
   }
 }
 
+function closesAtEnd(code: string, openIdx: number): boolean {
+  let depth = 0;
+  let q = "";
+  for (let i = openIdx; i < code.length; i++) {
+    const ch = code[i];
+    if (q) {
+      if (ch === "\\") { i++; continue; }
+      if (ch === q) q = "";
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "/") {
+      const nl = code.indexOf("\n", i + 2);
+      if (nl < 0) return false;
+      i = nl;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      if (end < 0) return false;
+      i = end + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { q = ch; continue; }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return /^\s*;?\s*$/.test(code.slice(i + 1));
+    }
+  }
+  return false;
+}
+
+function unwrapSingleTopLevelFunction(code: string, controls: AppControlSpec[]): string {
+  const fnMatch = code.match(/^function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(([^)]*)\)\s*\{/);
+  if (!fnMatch || !closesAtEnd(code, fnMatch[0].length - 1)) return code;
+  const fnName = fnMatch[1];
+  const paramStr = fnMatch[2].trim();
+  if (!paramStr) return `${code}\nreturn ${fnName}();`;
+  if (paramStr.startsWith("{") && paramStr.endsWith("}")) return `${code}\nreturn ${fnName}(state);`;
+  const rawParams = paramStr
+    .split(",")
+    .map((p) => p.replace(/=.*$/, "").trim())
+    .filter(Boolean);
+  const validIds = buildValidIdMap(controls);
+  if (rawParams.length === 1) {
+    const low = rawParams[0].toLowerCase();
+    const mapped =
+      validIds.get(low) ??
+      validIds.get(low.replace(/[^a-z0-9_$]+/g, "_")) ??
+      validIds.get(low.replace(/[^a-z0-9]+/g, ""));
+    return mapped ? `${code}\nreturn ${fnName}(${mapped});` : `${code}\nreturn ${fnName}(state);`;
+  }
+  const callArgs = rawParams.map((p, idx) => {
+    const low = p.toLowerCase();
+    if (low === "state" || low === "params" || low === "inputs") return "state";
+    if (low === "fmt") return "fmt";
+    if (low === "usd") return "usd";
+    const mapped =
+      validIds.get(low) ??
+      validIds.get(low.replace(/[^a-z0-9_$]+/g, "_")) ??
+      validIds.get(low.replace(/[^a-z0-9]+/g, ""));
+    return mapped ?? controls[idx]?.id ?? "undefined";
+  });
+  return `${code}\nreturn ${fnName}(${callArgs.join(", ")});`;
+}
+
 function normalizeComputeBody(rawCode: string, controls: AppControlSpec[] = []): string {
-  let code = String(rawCode || "").trim();
+  // Normalize Unicode Greek question mark `\u037e` (visually identical to `;`) that 2B models occasionally emit.
+  let code = String(rawCode || "").replace(/\u037e/g, ";").trim();
   const fenceM = code.match(/^```(?:js|javascript|ts)?\s*\n([\s\S]*?)```\s*$/i);
   if (fenceM) code = fenceM[1].trim();
-  if (/^\s*function\s+compute\s*\(/m.test(code) && !/^\s*return\b/m.test(code)) {
-    code = `${code}\nreturn compute(state);`;
+  const arrowM = code.match(/^\(?([A-Za-z_$][\w$]*|\{[^}]*\}|\s*)\)?\s*=>\s*\{/);
+  if (arrowM && closesAtEnd(code, arrowM[0].length - 1)) {
+    code = `return (${code.replace(/;\s*$/, "")})(state);`;
+  } else {
+    code = unwrapSingleTopLevelFunction(code, controls);
+    if (/^\s*function\s+compute\s*\(/m.test(code) && !/^\s*return\b/m.test(code)) {
+      code = `${code}\nreturn compute(state);`;
+    }
   }
   const { bindings, allNames } = buildVarBindings(controls);
   const boundNames = [...allNames, "state", "fmt", "usd"];
@@ -355,12 +428,16 @@ function normalizeComputeBody(rawCode: string, controls: AppControlSpec[] = []):
     return reassignRe.test(after) ? `${p1}${p2}let ${name} =` : full;
   });
   // Syntax-error-only fallback repair for small-model punctuation drops (e.g. Gemma 4 omitting semicolons
-  // inside classic 3-clause `for (let y = 0 y <= years y++)` headers). Never touches already-valid JS.
+  // inside classic 3-clause `for (let y = 0 y <= years y++)` headers or between inline declarations).
+  // Never touches already-valid JS.
   if (code && !canCompileCompute(code, bindings)) {
-    const repaired = code.replace(
+    let repaired = code.replace(
       /\bfor\s*\(\s*((?:let|var|const)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;()\n]+?)\s+(\2\s*(?:<=|>=|<|>|!==?|===?)\s*[^;()\n]+?)\s+((?:\+\+|--)\s*\2|\2\s*(?:\+\+|--|\+=|-=|\*=|\/=)[^;()\n]*)\)/g,
       "for ($1; $3; $4)"
     );
+    if (!canCompileCompute(repaired, bindings)) {
+      repaired = repaired.replace(/([^\s;,{(\n])[ \t]+(?=(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=)/g, "$1; ");
+    }
     if (repaired !== code && canCompileCompute(repaired, bindings)) {
       code = repaired;
     }

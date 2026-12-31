@@ -959,4 +959,65 @@ test("declarative kind=app resilience: Gemma for-loops, destructuring, camelCase
   assert.equal(yamlGrid.valid, true, JSON.stringify(yamlGrid.issues));
   assert.equal(yamlGrid.spec?.type, "grid");
   assert.equal(yamlGrid.spec?.children?.length, 2);
+
+  // 6. Top-level named function auto-invocation (e.g. Ministral 3B `function forecast(points, team) { ... }`),
+  //    Unicode Greek question mark `\u037e` normalization, and inline missing semicolon between declarations
+  const wrappedFn = validateScratchpad({
+    kind: "app",
+    content: [
+      "controls:",
+      "  - id: backlog_points",
+      "    min: 50",
+      "    max: 500",
+      "    value: 200",
+      "  - id: team_size",
+      "    min: 1",
+      "    max: 10",
+      "    value: 4",
+      "---",
+      "function forecast(backlog_points, team_size) {",
+      "  const a = backlog_points / team_size const b = Math.ceil(a)\u037e",
+      "  return { kpis: [{ label: 'Sprints', value: b }] };",
+      "}",
+    ].join("\n"),
+  });
+  assert.equal(wrappedFn.valid, true, JSON.stringify(wrappedFn.issues));
+  const wrappedHtml = buildScratchpadHtml({
+    kind: "app",
+    title: "Forecast",
+    content: [
+      "controls:",
+      "  - id: backlog_points",
+      "    min: 50",
+      "    max: 500",
+      "    value: 200",
+      "  - id: team_size",
+      "    min: 1",
+      "    max: 10",
+      "    value: 4",
+      "---",
+      "function forecast(backlog_points, team_size) {",
+      "  const a = backlog_points / team_size const b = Math.ceil(a)\u037e",
+      "  return { kpis: [{ label: 'Sprints', value: b }] };",
+      "}",
+    ].join("\n"),
+  });
+  assert.ok(wrappedHtml.includes("return forecast(backlog_points, team_size);"), "must auto-invoke top-level named compute function");
+  assert.ok(!wrappedHtml.includes("\u037e"), "must normalize Greek question mark to ASCII semicolon");
+
+  // Multi-function / helper + top-level block MUST NOT be mis-unwrapped into calling helper()
+  const helperPlusBlock = buildScratchpadHtml({
+    kind: "app",
+    title: "Helper",
+    content: "controls:\n  - id: rate\n    min: 1\n    max: 10\n    value: 5\n---\nfunction pct(v) { return v + '%'; }\nif (rate > 0) { return { kpis: [{ label: 'Rate', value: pct(rate) }] }; }",
+  });
+  assert.ok(!helperPlusBlock.includes("return pct("), "helper + top-level block must not auto-invoke helper");
+
+  // Destructured object param passes `state` rather than splitting on comma
+  const destructuredFn = buildScratchpadHtml({
+    kind: "app",
+    title: "Destructured",
+    content: "controls:\n  - id: a\n    min: 1\n    max: 10\n    value: 2\n  - id: b\n    min: 1\n    max: 10\n    value: 3\n---\nfunction calc({ a, b }) { return { kpis: [{ label: 'Sum', value: a + b }] }; }",
+  });
+  assert.ok(destructuredFn.includes("return calc(state);"), "destructured single-object param must pass state");
 });
