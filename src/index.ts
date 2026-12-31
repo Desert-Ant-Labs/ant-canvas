@@ -170,7 +170,8 @@ export interface ImperativeOptions extends RenderOptions {
   columns?: string[];
   rows?: Array<Array<unknown>>;
   labels?: Array<string | number>;
-  values?: Array<number | string>;
+  values?: Array<number | string> | Array<Array<number | string>>;
+  series?: string[];
   datasets?: Array<{ label?: string; data?: Array<number | string> }>;
   source?: string;
 }
@@ -207,8 +208,18 @@ function normalizeImperativeData(cfg: ImperativeOptions): Array<Record<string, u
     return [header, ...rows];
   }
   if (Array.isArray(cfg.labels) && Array.isArray(cfg.values)) {
+    if (cfg.values.length > 0 && Array.isArray(cfg.values[0])) {
+      const seriesArrays = cfg.values as Array<Array<number | string>>;
+      const names = Array.isArray(cfg.series) ? cfg.series : [];
+      const header = ["Label", ...seriesArrays.map((_, i) => names[i] || `Series ${i + 1}`)];
+      const rows = cfg.labels.map((lbl, idx) => [
+        String(lbl),
+        ...seriesArrays.map((arr) => (Array.isArray(arr) ? arr[idx] ?? "" : "")),
+      ]);
+      return [header, ...rows];
+    }
     const header = ["Label", cfg.unit ? `Value (${cfg.unit})` : "Value"];
-    const rows = cfg.labels.map((lbl, idx) => [String(lbl), cfg.values![idx] ?? ""]);
+    const rows = cfg.labels.map((lbl, idx) => [String(lbl), (cfg.values as Array<number | string>)[idx] ?? ""]);
     return [header, ...rows];
   }
   return [];

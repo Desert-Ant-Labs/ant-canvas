@@ -118,6 +118,56 @@ function toSafeJsIdent(raw: string, used: Set<string>): string {
   return candidate;
 }
 
+const VALID_PREFIX_RE = /^(?:[$€£¥₹₩~+\-<>≈]|US\$|CA\$|AU\$|NZ\$|HK\$|S\$)$/;
+
+function normalizePrefixAndUnit(rawPrefix: unknown, rawUnit: unknown, rawSuffix: unknown): { prefix: string; unit: string } {
+  let prefix = rawPrefix !== undefined ? stripQuotes(String(rawPrefix)).trim() : "";
+  let unit = rawUnit !== undefined ? stripQuotes(String(rawUnit)).trim() : rawSuffix !== undefined ? stripQuotes(String(rawSuffix)).trim() : "";
+  if (prefix && !VALID_PREFIX_RE.test(prefix)) {
+    if (!unit) {
+      unit = prefix;
+    } else if (prefix.toLowerCase() !== unit.toLowerCase() && !unit.toLowerCase().startsWith(prefix.toLowerCase())) {
+      unit = `${prefix} ${unit}`;
+    }
+    prefix = "";
+  }
+  return { prefix, unit };
+}
+
+function aliasIdentifiersFor(id: string, existingIds: Set<string>): string[] {
+  const out: string[] = [];
+  if (id.includes("_")) {
+    const camel = id.replace(/_+([A-Za-z0-9])/g, (_, c: string) => c.toUpperCase());
+    if (camel !== id && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(camel) && !JS_RESERVED.has(camel) && !existingIds.has(camel)) {
+      out.push(camel);
+    }
+  }
+  if (/[a-z][A-Z]/.test(id)) {
+    const snake = id.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+    if (snake !== id && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(snake) && !JS_RESERVED.has(snake) && !existingIds.has(snake)) {
+      out.push(snake);
+    }
+  }
+  return out;
+}
+
+function buildVarBindings(controls: AppControlSpec[]): { bindings: string; allNames: string[] } {
+  const exactIds = new Set(controls.map((c) => c.id));
+  const usedAliases = new Set<string>(exactIds);
+  const parts: string[] = [];
+  const allNames: string[] = [];
+  for (const c of controls) {
+    parts.push(`var ${c.id}=__s.${c.id};`);
+    allNames.push(c.id);
+    for (const alias of aliasIdentifiersFor(c.id, usedAliases)) {
+      usedAliases.add(alias);
+      parts.push(`var ${alias}=__s.${c.id};`);
+      allNames.push(alias);
+    }
+  }
+  return { bindings: parts.join(""), allNames };
+}
+
 function normalizeControl(raw: Record<string, unknown>, used: Set<string>, idx: number): AppControlSpec {
   const rawLabel = String(raw.label ?? raw.name ?? raw.title ?? raw.id ?? `Parameter ${idx + 1}`).trim();
   const id = toSafeJsIdent(String(raw.id ?? rawLabel), used);
@@ -149,6 +199,8 @@ function normalizeControl(raw: Record<string, unknown>, used: Set<string>, idx: 
     type = min !== undefined || max !== undefined ? "range" : "number";
   }
 
+  const { prefix, unit } = normalizePrefixAndUnit(raw.prefix, raw.unit, raw.suffix);
+
   let value: number | string | boolean;
   if (type === "toggle") {
     value = parseBool(rawVal);
@@ -174,8 +226,8 @@ function normalizeControl(raw: Record<string, unknown>, used: Set<string>, idx: 
       min: lo,
       max: hi,
       step: effStep,
-      prefix: raw.prefix !== undefined ? stripQuotes(String(raw.prefix)) : "",
-      unit: raw.unit !== undefined ? stripQuotes(String(raw.unit)) : raw.suffix !== undefined ? stripQuotes(String(raw.suffix)) : "",
+      prefix,
+      unit,
     };
   }
 
@@ -185,20 +237,27 @@ function normalizeControl(raw: Record<string, unknown>, used: Set<string>, idx: 
     type,
     value,
     options,
-    prefix: raw.prefix !== undefined ? stripQuotes(String(raw.prefix)) : "",
-    unit: raw.unit !== undefined ? stripQuotes(String(raw.unit)) : raw.suffix !== undefined ? stripQuotes(String(raw.suffix)) : "",
+    prefix,
+    unit,
   };
 }
 
 function normalizePreset(raw: Record<string, unknown>, validIds: Map<string, string>): AppPresetSpec | null {
   const label = String(raw.label ?? raw.name ?? raw.title ?? "").trim();
   if (!label) return null;
-  const src = raw.values && typeof raw.values === "object" ? (raw.values as Record<string, unknown>) : raw;
+  const nestedKey = ["values", "params", "state", "controls", "settings"].find(
+    (k) => raw[k] && typeof raw[k] === "object" && !Array.isArray(raw[k])
+  );
+  const src = nestedKey ? (raw[nestedKey] as Record<string, unknown>) : raw;
   const values: Record<string, number | string | boolean> = {};
   for (const [k, v] of Object.entries(src)) {
     const low = k.toLowerCase();
     if (low === "label" || low === "name" || low === "title" || low === "values") continue;
-    const mapped = validIds.get(low) ?? validIds.get(low.replace(/[^a-z0-9_$]+/g, "_"));
+    const snake = k.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+    const mapped =
+      validIds.get(low) ??
+      validIds.get(low.replace(/[^a-z0-9_$]+/g, "_")) ??
+      validIds.get(snake);
     if (!mapped) continue;
     if (typeof v === "number" || typeof v === "boolean") values[mapped] = v;
     else if (typeof v === "string") values[mapped] = parseScalar(v);
@@ -249,18 +308,43 @@ function parseInlineObject(raw: string): Record<string, unknown> {
   return out;
 }
 
-function normalizeComputeBody(rawCode: string, controlIds: string[] = []): string {
+function canCompileCompute(code: string, bindings: string): boolean {
+  try {
+    new Function("__s", "fmt", "usd", `"use strict";var state=__s;${bindings}\n${code}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeComputeBody(rawCode: string, controls: AppControlSpec[] = []): string {
   let code = String(rawCode || "").trim();
   const fenceM = code.match(/^```(?:js|javascript|ts)?\s*\n([\s\S]*?)```\s*$/i);
   if (fenceM) code = fenceM[1].trim();
   if (/^\s*function\s+compute\s*\(/m.test(code) && !/^\s*return\b/m.test(code)) {
     code = `${code}\nreturn compute(state);`;
   }
-  // Small models occasionally write `const model_size = Number(model_size)` which hits TDZ;
-  // rewriting `const`/`let` on an existing control id to `var` lets both `var x=__s.x` and `var x=Number(x)` work cleanly.
-  if (controlIds.length > 0) {
-    const idGroup = controlIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-    code = code.replace(new RegExp(`\\b(?:const|let)\\s+(${idGroup})\\s*=`, "g"), "var $1 =");
+  const { bindings, allNames } = buildVarBindings(controls);
+  if (allNames.length > 0) {
+    const idGroup = allNames.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    // Only rewrite statement-start `const`/`let <controlId> =` to `var <controlId> =` so TDZ self-shadowing
+    // (`const model_size = Number(model_size)`) works cleanly without breaking comma declarators.
+    code = code.replace(new RegExp(`(^|[;\\n{])([ \\t]*)(?:const|let)\\s+(${idGroup})\\s*=`, "g"), "$1$2var $3 =");
+    // Also rewrite `const { ... } = state` destructuring when it redeclares a bound control variable.
+    code = code.replace(/(^|[;\n{])([ \t]*)(?:const|let)(\s*\{[^}]+\}\s*=)/g, (full, p1: string, p2: string, rest: string) => {
+      return new RegExp(`\\b(?:${idGroup})\\b`).test(rest) ? `${p1}${p2}var${rest}` : full;
+    });
+  }
+  // Syntax-error-only fallback repair for small-model punctuation drops (e.g. Gemma 4 omitting semicolons
+  // inside classic 3-clause `for (let y = 0 y <= years y++)` headers). Never touches already-valid JS.
+  if (code && !canCompileCompute(code, bindings)) {
+    const repaired = code.replace(
+      /\bfor\s*\(\s*((?:let|var|const)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;()\n]+?)\s+(\2\s*(?:<=|>=|<|>|!==?|===?)\s*[^;()\n]+?)\s+((?:\+\+|--)\s*\2|\2\s*(?:\+\+|--|\+=|-=|\*=|\/=)[^;()\n]*)\)/g,
+      "for ($1; $3; $4)"
+    );
+    if (repaired !== code && canCompileCompute(repaired, bindings)) {
+      code = repaired;
+    }
   }
   return code;
 }
@@ -292,7 +376,7 @@ export function parseAppSpec(rawSource: string, fallbackTitle = ""): { spec?: Pa
         .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
         .map((p) => normalizePreset(p, validIds))
         .filter((p): p is AppPresetSpec => p !== null);
-      const compute = normalizeComputeBody(String(obj.compute ?? obj.script ?? obj.js ?? ""), controls.map((c) => c.id));
+      const compute = normalizeComputeBody(String(obj.compute ?? obj.script ?? obj.js ?? ""), controls);
       return {
         spec: {
           title: String(obj.title ?? fallbackTitle ?? "Interactive App").trim() || "Interactive App",
@@ -444,7 +528,7 @@ export function parseAppSpec(rawSource: string, fallbackTitle = ""): { spec?: Pa
   const presets = rawPresets
     .map((p) => normalizePreset(p, validIds))
     .filter((p): p is AppPresetSpec => p !== null);
-  const compute = normalizeComputeBody(bodyStr, controls.map((c) => c.id));
+  const compute = normalizeComputeBody(bodyStr, controls);
 
   return {
     spec: {
@@ -499,7 +583,7 @@ export function validateAppSpec(rawSource: string, fallbackTitle = ""): {
   if (issues.length > 0) return { valid: false, spec, issues };
 
   // Syntax-check ONLY (never invoke on host).
-  const bindings = spec.controls.map((c) => `var ${c.id}=__s.${c.id};`).join("");
+  const { bindings } = buildVarBindings(spec.controls);
   try {
     new Function("__s", "fmt", "usd", `"use strict";var state=__s;${bindings}\n${spec.compute}`);
   } catch (err) {
@@ -539,14 +623,15 @@ export function buildAppRuntimeHtml(rawSource: string, fallbackTitle = ""): stri
     .replace(/</g, "\\u003c")
     .replace(CLOSE_SCRIPT_RE, "<\\" + "/script");
 
-  const varBindings = spec.controls.map((c) => `var ${c.id}=__s.${c.id};`).join("");
+  const { bindings: varBindings } = buildVarBindings(spec.controls);
   const safeBody = spec.compute.replace(CLOSE_SCRIPT_RE, "<\\" + "/script");
 
   const runtime = [
     `(function(){var S=${specJson};`,
     `function __compute(__s,fmt,usd){"use strict";var state=__s;${varBindings}\n${safeBody}\n}`,
-    `function fmt(n,d){var x=Number(n);return isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:d==null?0:d}):String(n==null?"":n);}`,
-    `function usd(n,d){var x=Number(n);return isFinite(x)?"$"+x.toLocaleString("en-US",{minimumFractionDigits:d==null?0:d,maximumFractionDigits:d==null?0:d}):String(n==null?"":n);}`,
+    `function __fd(d){return typeof d==="number"&&isFinite(d)?Math.max(0,Math.min(8,Math.round(d))):0;}`,
+    `function usd(n,d){var x=Number(n);var fd=__fd(d);return isFinite(x)?"$"+x.toLocaleString("en-US",{minimumFractionDigits:fd,maximumFractionDigits:fd}):String(n==null?"":n);}`,
+    `function fmt(n,d){if(d==="currency"||d==="$"||d==="usd")return usd(n,2);if(d==="percent"||d==="%"){var p=Number(n);return isFinite(p)?p.toLocaleString("en-US",{maximumFractionDigits:1})+"%":String(n==null?"":n);}var x=Number(n);return isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:__fd(d)}):String(n==null?"":n);}`,
     `function fv(c,v){if(typeof v==="boolean")return v?"On":"Off";var t=typeof v==="number"?v.toLocaleString("en-US",{maximumFractionDigits:2}):String(v);var u=c.unit||"";var sp=u&&/^[A-Za-z]{2,}/.test(u)?" ":"";return (c.prefix||"")+t+sp+u;}`,
     `var st={},ui={},pBtns=[],root=document.getElementById("sp-app-root");if(!root)return;S.controls.forEach(function(c){st[c.id]=c.value;});`,
     `function mk(t,cls,txt){var e=document.createElement(t);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;}`,
@@ -560,7 +645,7 @@ export function buildAppRuntimeHtml(rawSource: string, fallbackTitle = ""): stri
     `function syP(){pBtns.forEach(function(x){var m=Object.keys(x.pr.values||{}).every(function(k){return String(st[k])===String(x.pr.values[k]);});x.el.classList.toggle("is-active",m);x.el.setAttribute("aria-pressed",m?"true":"false");});}`,
     `function sy(c){var u=ui[c.id];if(!u)return;var v=st[c.id];if(u.v)u.v.textContent=fv(c,v);if(c.type==="range"&&u.i){u.i.value=String(v);spc(u.i);}else if((c.type==="number"||c.type==="select")&&u.i){u.i.value=String(v);}else if(c.type==="toggle"&&u.b){u.b.setAttribute("aria-checked",v?"true":"false");}else if(c.type==="segmented"&&u.bs){u.bs.forEach(function(b){var on=String(b.dataset.val)===String(v);b.classList.toggle("is-active",on);b.setAttribute("aria-pressed",on?"true":"false");});}}`,
     `S.controls.forEach(function(c){var bx=mk("div","control"),cid=c.id;if(c.type==="toggle"){var rw=mk("div","control-head"),lb=mk("label","",c.label),sw=mk("button","sp-switch");lb.htmlFor=cid;sw.type="button";sw.id=cid;sw.setAttribute("role","switch");sw.setAttribute("aria-checked",st[c.id]?"true":"false");sw.addEventListener("click",function(){st[c.id]=!st[c.id];sy(c);syP();run();});rw.appendChild(lb);rw.appendChild(sw);bx.appendChild(rw);ui[c.id]={b:sw};}else if(c.type==="segmented"){bx.appendChild(mk("label","",c.label));var sg=mk("div","seg"),bs=[];(c.options||[]).forEach(function(o){var b=mk("button","",fv(c,o));b.type="button";b.dataset.val=String(o);var on=String(o)===String(st[c.id]);b.classList.toggle("is-active",on);b.setAttribute("aria-pressed",on?"true":"false");b.addEventListener("click",function(){st[c.id]=o;sy(c);syP();run();});sg.appendChild(b);bs.push(b);});bx.appendChild(sg);ui[c.id]={bs:bs};}else if(c.type==="select"){var l2=mk("label","",c.label),sl=document.createElement("select");l2.htmlFor=cid;sl.id=cid;(c.options||[]).forEach(function(o){var op=document.createElement("option");op.value=String(o);op.textContent=fv(c,o);sl.appendChild(op);});sl.value=String(st[c.id]);sl.addEventListener("change",function(){var m=(c.options||[]).find(function(o){return String(o)===sl.value;});st[c.id]=m!==undefined?m:sl.value;syP();run();});bx.appendChild(l2);bx.appendChild(sl);ui[c.id]={i:sl};}else if(c.type==="number"){var l3=mk("label","",c.label),ip=document.createElement("input");l3.htmlFor=cid;ip.type="number";ip.id=cid;ip.value=String(st[c.id]);if(c.min!=null)ip.min=String(c.min);if(c.max!=null)ip.max=String(c.max);if(c.step!=null)ip.step=String(c.step);ip.addEventListener("input",function(){var n=Number(ip.value);if(isFinite(n)){st[c.id]=n;syP();run();}});bx.appendChild(l3);bx.appendChild(ip);ui[c.id]={i:ip};}else{var hd=mk("div","control-head"),lb4=mk("label","",c.label),vo=mk("span","control-val",fv(c,st[c.id])),rg=document.createElement("input");lb4.htmlFor=cid;hd.appendChild(lb4);hd.appendChild(vo);bx.appendChild(hd);rg.type="range";rg.id=cid;rg.min=String(c.min!=null?c.min:0);rg.max=String(c.max!=null?c.max:100);rg.step=String(c.step!=null?c.step:1);rg.value=String(st[c.id]);spc(rg);rg.addEventListener("input",function(){st[c.id]=Number(rg.value);vo.textContent=fv(c,st[c.id]);spc(rg);syP();run();});bx.appendChild(rg);ui[c.id]={i:rg,v:vo};}lt.appendChild(bx);});`,
-    `function run(){var r;try{r=__compute(st,fmt,usd);eb.hidden=true;}catch(e){var em=String((e&&e.message)||e);eb.hidden=false;eb.textContent="Compute error: "+em;try{if(parent&&parent!==window)parent.postMessage({type:"av-runtime-error",message:em.slice(0,240),line:0,col:0},"*");}catch(_){}return;}if(!r||typeof r!=="object")return;kb.innerHTML="";var ks=Array.isArray(r.kpis)?r.kpis:[];kb.hidden=ks.length===0;var ah=ks.some(function(k){return k&&k.hero;});ks.forEach(function(k,ix){if(!k||typeof k!=="object")return;var tl=mk("div","kpi"+((k.hero||(!ah&&ix===0))?" is-hero":""));tl.appendChild(mk("span","kpi-label",String(k.label||"")));tl.appendChild(mk("span","kpi-value",String(k.value!=null?k.value:"")));if(k.delta||k.sub){var sr=mk("div","row");if(k.delta){var tn=k.tone==="positive"||k.tone==="negative"||k.tone==="warning"?" is-"+k.tone:"";sr.appendChild(mk("span","badge"+tn,String(k.delta)));}if(k.sub)sr.appendChild(mk("span","kpi-sub",String(k.sub)));tl.appendChild(sr);}kb.appendChild(tl);});`,
+    `function run(){var r;try{r=__compute(st,fmt,usd);eb.hidden=true;}catch(e){var em=String((e&&e.message)||e);eb.hidden=false;eb.textContent="Compute error: "+em;try{if(parent&&parent!==window)parent.postMessage({type:"av-runtime-error",message:em.slice(0,240),line:0,col:0},"*");}catch(_){}return;}if(!r||typeof r!=="object")return;kb.innerHTML="";var ks=Array.isArray(r.kpis)?r.kpis:[];kb.hidden=ks.length===0;var ah=ks.some(function(k){return k&&k.hero;});ks.forEach(function(k,ix){if(!k||typeof k!=="object")return;var tl=mk("div","kpi"+((k.hero||(!ah&&ix===0))?" is-hero":""));tl.appendChild(mk("span","kpi-label",String(k.label||"")));var kv=String(k.value!=null?k.value:"");if(k.prefix&&!kv.startsWith(String(k.prefix)))kv=String(k.prefix)+kv;if(k.unit){var ku=String(k.unit);if((ku==="$"||ku==="€"||ku==="£"||ku==="¥")&&!kv.startsWith(ku))kv=ku+kv;else if(!kv.endsWith(ku))kv+=(/^[A-Za-z]{2,}/.test(ku)?" ":"")+ku;}tl.appendChild(mk("span","kpi-value",kv));if(k.delta||k.sub){var sr=mk("div","row");if(k.delta){var tn=k.tone==="positive"||k.tone==="negative"||k.tone==="warning"?" is-"+k.tone:"";sr.appendChild(mk("span","badge"+tn,String(k.delta)));}if(k.sub)sr.appendChild(mk("span","kpi-sub",String(k.sub)));tl.appendChild(sr);}kb.appendChild(tl);});`,
     `cb.innerHTML="";var ls=[];if(r.chart&&typeof r.chart==="object")ls.push(r.chart);if(Array.isArray(r.charts))r.charts.forEach(function(x){if(x&&typeof x==="object")ls.push(x);});if(r.table&&typeof r.table==="object")ls.push(Object.assign({type:"table"},r.table));ls.forEach(function(ch){var cd=mk("div","card"),hs=mk("div","");cd.appendChild(hs);cb.appendChild(cd);if(window.AntCanvas&&window.AntCanvas.renderChart)window.AntCanvas.renderChart(hs,ch);});`,
     `nb.innerHTML="";var nt=r.note||r.callout;if(nt){var w=mk("div","well");if(typeof nt==="string")w.appendChild(mk("p","muted",nt));else if(typeof nt==="object"){if(nt.title)w.appendChild(mk("h3","",String(nt.title)));if(nt.text||nt.body)w.appendChild(mk("p","muted",String(nt.text||nt.body)));}nb.appendChild(w);}if(window.AntSketch)window.AntSketch.reportHeight();}`,
     `syP();if(window.AntSketch)window.AntSketch.onThemeChange(function(){run();});run();})();`,

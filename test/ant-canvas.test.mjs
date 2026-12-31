@@ -788,10 +788,10 @@ return {
     delete globalThis.__ANT_CANVAS_SHOULD_NOT_RUN;
   }
 
-  // Syntax error & missing return are caught cleanly
+  // Genuine unrepairable syntax error & missing return are caught cleanly
   const badSyntax = validateScratchpad({
     kind: "app",
-    content: `controls:\n  - id: x\n    min: 1\n    max: 10\n    value: 5\n---\nfor (let i = 0 i < x i++) {}\nreturn { kpis: [] };`,
+    content: `controls:\n  - id: x\n    min: 1\n    max: 10\n    value: 5\n---\nconst y = (1 + ;\nreturn { kpis: [] };`,
   });
   assert.equal(badSyntax.valid, false);
   assert.ok(badSyntax.issues.some((i) => /App JS syntax error/i.test(i.message)));
@@ -818,4 +818,70 @@ return {
   assert.ok(html.includes('id="sp-app-root"'));
   assert.ok(html.includes("9B Q4"));
   assert.ok(html.includes('data-av-theme="dark"'));
+});
+
+test("declarative kind=app resilience: Gemma for-loops, destructuring, camelCase aliases, nested presets, prefix cleanup, 2D values", async () => {
+  const { validateScratchpad, buildScratchpadHtml, line } = await import("../dist/ant-canvas.esm.js");
+  // 1. Gemma 4 missing semicolons inside classic for-loop header + nested params presets + stray non-currency prefix
+  const gemmaSpec = [
+    "title: Compound Stress",
+    "controls:",
+    "  - id: model_size",
+    "    label: Model Size",
+    "    min: 1",
+    "    max: 70",
+    "    value: 9",
+    "    prefix: B",
+    "    unit: B",
+    "  - id: context_k",
+    "    label: Context",
+    "    min: 4",
+    "    max: 128",
+    "    value: 8",
+    "    prefix: k",
+    "    unit: tokens",
+    "  - id: flash_attention",
+    "    label: Flash Attention",
+    "    type: toggle",
+    "    value: true",
+    "presets:",
+    '  - label: "9B Q4"',
+    '    params: {"model_size":9,"context_k":16,"flash_attention":true}',
+    "---",
+    "const { model_size } = state;",
+    "const labels = [], vals = [];",
+    "for (let y = 0 y <= 5 y++) {",
+    "  labels.push('Yr ' + y);",
+    "  vals.push(modelSize * (flashAttention ? 0.8 : 1.0) + y);",
+    "}",
+    "return { kpis: [{ label: 'Cost', value: fmt(vals[5], 'currency'), hero: true }, { label: 'Safe', value: fmt(vals[5], -3) }], chart: { type: 'line', labels, values: [vals, vals.map(v => v * 1.2)] } };",
+  ].join("\n");
+
+  const check = validateScratchpad({ kind: "app", content: gemmaSpec });
+  assert.equal(check.valid, true, JSON.stringify(check.issues));
+
+  const html = buildScratchpadHtml({ kind: "app", title: "Compound Stress", content: gemmaSpec });
+  // Presets under `params: {...}` were preserved
+  assert.ok(html.includes('"label":"9B Q4"'), "nested params preset must survive");
+  assert.ok(html.includes('"model_size":9'), "nested params preset values must map");
+  // Non-currency prefixes cleaned up (no B7B or k4 tokens)
+  assert.ok(!html.includes('"prefix":"B"'), "non-currency prefix B must be cleared");
+  assert.ok(html.includes('"unit":"k tokens"'), "k prefix merged into k tokens unit");
+  // CamelCase aliases bound
+  assert.ok(html.includes("var modelSize=__s.model_size;"), "camelCase alias modelSize bound");
+  assert.ok(html.includes("var flashAttention=__s.flash_attention;"), "camelCase alias flashAttention bound");
+  // Repaired for-loop has semicolons
+  assert.ok(html.includes("for (let y = 0; y <= 5; y++)"), "for-loop semicolons repaired");
+  // Destructuring rewritten to var
+  assert.ok(html.includes("var { model_size } = state;"), "destructuring rewritten to var");
+
+  // 2. Imperative 2D values array pivots cleanly into multi-series line chart
+  const multiSvg = line({
+    title: "Cloud vs Local",
+    unit: "$",
+    labels: ["M1", "M2", "M3"],
+    values: [[100, 200, 300], [500, 500, 500]],
+    series: ["Cloud", "Local"],
+  });
+  assert.ok(typeof multiSvg === "string" && multiSvg.includes("<svg") && multiSvg.includes("Cloud") && multiSvg.includes("Local"));
 });

@@ -54,7 +54,7 @@ export const SCRATCHPAD_KIT_CSS = [
   ".split{display:grid;gap:14px;grid-template-columns:minmax(230px,285px) minmax(0,1fr);align-items:start}",
   "@container (max-width:620px){.split{grid-template-columns:1fr}}",
   ".grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}",
-  ".kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}",
+  ".kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}",
   ".row,.between{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}",
   ".stack{display:flex;flex-direction:column;gap:12px;min-width:0}",
   ".kpi{display:flex;flex-direction:column;gap:4px;border-radius:12px;padding:13px 15px;min-width:0}",
