@@ -112,8 +112,17 @@ export const renderViz = renderCanvas;
 
 /** Mount a declarative block into a DOM element and immediately hydrate interactions. */
 export function mountCanvas(target: HTMLElement | string, source: string, opts?: RenderOptions): HTMLElement | null {
-  const el = typeof target === "string" ? document.querySelector<HTMLElement>(target) : target;
+  let el = typeof target === "string" ? document.querySelector<HTMLElement>(target) : target;
   if (!el) return null;
+  // Small models occasionally use <canvas id="chart"> from Chart.js habits; HTML inside <canvas> does not display.
+  if (el.tagName === "CANVAS" && el.parentNode) {
+    const host = document.createElement("div");
+    if (el.id) host.id = el.id;
+    if (el.className) host.className = el.className;
+    host.style.width = "100%";
+    el.parentNode.replaceChild(host, el);
+    el = host;
+  }
   const measuredW =
     opts?.width !== undefined
       ? opts.width
@@ -227,7 +236,41 @@ function isDomTarget(v: unknown): v is HTMLElement | string {
 function makeHelper(type: string) {
   return (targetOrCfg: HTMLElement | string | ImperativeOptions, maybeCfg?: ImperativeOptions): HTMLElement | string | null => {
     if (isDomTarget(targetOrCfg) && maybeCfg && typeof maybeCfg === "object") {
-      return mountCanvas(targetOrCfg, imperativeToSource(type, maybeCfg), maybeCfg);
+      let stateCfg: ImperativeOptions = { ...maybeCfg };
+      let currentHost: HTMLElement | string = targetOrCfg;
+      const resolveHost = (): HTMLElement | null => {
+        if (typeof currentHost === "string") {
+          const found = document.querySelector<HTMLElement>(currentHost);
+          if (found) currentHost = found;
+          return found;
+        }
+        return currentHost;
+      };
+      const mountCurrent = () => {
+        const hostBefore = resolveHost();
+        const mounted = mountCanvas(hostBefore || currentHost, imperativeToSource(type, stateCfg), stateCfg);
+        if (mounted?.parentElement) {
+          currentHost = mounted.parentElement;
+        } else if (typeof targetOrCfg === "string") {
+          const swapped = document.querySelector<HTMLElement>(targetOrCfg);
+          if (swapped) currentHost = swapped;
+        }
+        return mounted;
+      };
+      const card = mountCurrent();
+      const handle = (card || resolveHost()) as (HTMLElement & { update?: (next?: ImperativeOptions) => HTMLElement | null }) | null;
+      if (handle) {
+        const updateFn = (next?: ImperativeOptions) => {
+          if (next && typeof next === "object") stateCfg = { ...stateCfg, ...next };
+          const nextCard = mountCurrent();
+          if (nextCard) {
+            (nextCard as HTMLElement & { update?: typeof updateFn }).update = updateFn;
+          }
+          return nextCard;
+        };
+        handle.update = updateFn;
+      }
+      return handle;
     }
     const cfg = (maybeCfg && typeof maybeCfg === "object" ? maybeCfg : targetOrCfg) as ImperativeOptions;
     if (!cfg || typeof cfg !== "object") return "";

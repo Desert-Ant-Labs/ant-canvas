@@ -646,4 +646,63 @@ test("security & architecture regressions: chained flow colon, named palette, CS
 
   const barFromLabels = AntCanvas.bar({ title: "Latency", labels: ["Desert Ant", "Rival"], values: [18, 42] });
   assert.ok(barFromLabels.includes("Desert Ant") && barFromLabels.includes("42"));
+
+  // 6. 4B-model flow resilience: ID-less shapes, combo `((A)) [Sub]`, and reused category IDs
+  const idless = validateViz(`type: flow\n((Voice Note)) -> [Transcribe | accent] -> {PII Check} -> [(Summary)]`);
+  assert.equal(idless.valid, true, JSON.stringify(idless.issues));
+  assert.equal(idless.spec.flowGraph.nodes.length, 4);
+  assert.deepEqual(
+    idless.spec.flowGraph.nodes.map((n) => n.shape),
+    ["circle", "box", "diamond", "db"]
+  );
+  assert.equal(idless.spec.flowGraph.nodes[1].tone, "accent");
+
+  const combo = validateViz(`type: flow\n((VoiceNote)) [Input] -> [Summary]`);
+  assert.equal(combo.valid, true);
+  assert.equal(combo.spec.flowGraph.nodes[0].shape, "circle");
+  assert.equal(combo.spec.flowGraph.nodes[0].label, "VoiceNote");
+  assert.equal(combo.spec.flowGraph.nodes[0].sub, "Input");
+
+  const reusedCat = validateViz(`type: flow\nUser[Record] -> Service[Transcribe] -> Service[Redact] -> DB[(Store)]`);
+  assert.equal(reusedCat.valid, true);
+  assert.equal(reusedCat.spec.flowGraph.nodes.length, 4);
+  assert.deepEqual(
+    reusedCat.spec.flowGraph.nodes.map((n) => n.label),
+    ["Record", "Transcribe", "Redact", "Store"]
+  );
+  assert.equal(reusedCat.spec.flowGraph.edges.some((e) => e.from === e.to), false);
+
+  // Forward bare ref followed by explicit label still merges into 1 node
+  const fwdRef = validateViz(`type: flow\nA -> API\nAPI[Gateway | accent] -> DB`);
+  assert.equal(fwdRef.valid, true);
+  assert.equal(fwdRef.spec.flowGraph.nodes.length, 3);
+  assert.equal(fwdRef.spec.flowGraph.nodes.find((n) => n.id === "API")?.label, "Gateway");
+
+  // 7. Fuzzy quote/whitespace scratchpad patch + closest-lines error hint
+  const { patchScratchpadContent } = await import(resolve(DIST, "ant-canvas.esm.js"));
+  const fuzzyPatch = patchScratchpadContent(`<div class="card">\n  <h2 id='hdr'>Old   Title</h2>\n</div>`, [
+    { old_string: `<h2 id="hdr">Old Title</h2>\n`, new_string: `<h2 id="hdr">New Title</h2>` },
+  ]);
+  assert.equal(fuzzyPatch.ok, true, fuzzyPatch.error);
+  assert.ok(fuzzyPatch.content.includes("New Title"));
+
+  const missPatch = patchScratchpadContent(`<div class="card">\n  <h2>Compound Interest Calculator</h2>\n</div>`, [
+    { old_string: `<h1>Compound Interest Simulator</h1>`, new_string: `<h1>Savings</h1>` },
+  ]);
+  assert.equal(missPatch.ok, false);
+  assert.ok(missPatch.error.includes("Closest lines:") && missPatch.error.includes("L2:"));
+
+  // 8. validateScratchpad catches JS syntax errors in inline <script> without executing code
+  const badJs = validateScratchpad({
+    kind: "html",
+    content: `<div class="card"></div><script>for (let i = 0 i < 10 i++) { console.log(i); }</script>`,
+  });
+  assert.equal(badJs.valid, false);
+  assert.ok(badJs.issues.some((it) => /JavaScript syntax error/i.test(it.message)));
+
+  const goodJs = validateScratchpad({
+    kind: "html",
+    content: `<div class="card"></div><script>const x = 1; for (let i = 0; i < 10; i++) { void i; }</script>`,
+  });
+  assert.equal(goodJs.valid, true, JSON.stringify(goodJs.issues));
 });

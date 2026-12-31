@@ -153,6 +153,33 @@ export function validateScratchpad(spec: ScratchpadSpec): ScratchpadValidationRe
   } else {
     if (countTagBalance(content, "script") > 0) {
       issues.push({ line: 1, severity: "error", message: "Unclosed <script> tag in HTML scratchpad." });
+    } else {
+      // Syntax-check inline <script> blocks without executing code so small-model JS typos
+      // fail fast before opening a broken widget.
+      const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+      let sm: RegExpExecArray | null;
+      while ((sm = scriptRe.exec(content)) !== null) {
+        const attrs = sm[1] || "";
+        const typeM = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i);
+        const mime = (typeM ? typeM[1] : "").toLowerCase();
+        if (mime && mime !== "text/javascript" && mime !== "application/javascript" && mime !== "module") {
+          continue;
+        }
+        const body = (sm[2] || "").trim();
+        if (!body) continue;
+        if (mime === "module" && /\b(?:import|export)\b/.test(body)) continue;
+        try {
+          new Function(body);
+        } catch (err) {
+          if (err instanceof SyntaxError) {
+            issues.push({
+              line: 1,
+              severity: "error",
+              message: `JavaScript syntax error in <script>: ${err.message}`,
+            });
+          }
+        }
+      }
     }
     if (countTagBalance(content, "style") > 0) {
       issues.push({ line: 1, severity: "error", message: "Unclosed <style> tag in HTML scratchpad." });
@@ -224,27 +251,91 @@ export function patchScratchpadContent(source: string, edits: ScratchpadEdit[]):
       continue;
     }
 
-    // 2. Line-trimmed match fallback (tolerates indentation drift from small models)
+    // 2. Line-trimmed match fallback (tolerates indentation drift & outer blank lines)
     const srcLines = current.split("\n");
-    const needleLines = oldStr.split("\n").map((l) => l.trim());
-    const matches: number[] = [];
-    for (let r = 0; r <= srcLines.length - needleLines.length; r++) {
-      let ok = true;
-      for (let k = 0; k < needleLines.length; k++) {
-        if (srcLines[r + k].trim() !== needleLines[k]) {
-          ok = false;
-          break;
+    const findLineMatches = (needles: string[], norm: (s: string) => string): number[] => {
+      const hits: number[] = [];
+      if (!needles.length || needles.length > srcLines.length) return hits;
+      for (let r = 0; r <= srcLines.length - needles.length; r++) {
+        let ok = true;
+        for (let k = 0; k < needles.length; k++) {
+          if (norm(srcLines[r + k]) !== needles[k]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) hits.push(r);
+      }
+      return hits;
+    };
+
+    const rawTrimmedNeedles = oldStr.split("\n").map((l) => l.trim());
+    let activeNeedleCount = rawTrimmedNeedles.length;
+    let matches = findLineMatches(rawTrimmedNeedles, (s) => s.trim());
+
+    // 2b. Retry without stray leading/trailing blank lines on old_string
+    if (matches.length === 0) {
+      const trimmedEdgeStr = oldStr.replace(/^\n+|\n+$/g, "");
+      if (trimmedEdgeStr && trimmedEdgeStr !== oldStr) {
+        const edgeNeedles = trimmedEdgeStr.split("\n").map((l) => l.trim());
+        const edgeHits = findLineMatches(edgeNeedles, (s) => s.trim());
+        if (edgeHits.length > 0) {
+          matches = edgeHits;
+          activeNeedleCount = edgeNeedles.length;
         }
       }
-      if (ok) matches.push(r);
+    }
+
+    // 3. Collapsed-whitespace & quote-tolerant unique match fallback for 4B models
+    if (matches.length === 0) {
+      const fuzzyNorm = (s: string) => s.trim().replace(/\s+/g, " ").replace(/'/g, '"');
+      const fuzzyNeedles = oldStr.replace(/^\n+|\n+$/g, "").split("\n").map(fuzzyNorm);
+      const fuzzyHits = findLineMatches(fuzzyNeedles, fuzzyNorm);
+      if (fuzzyHits.length === 1) {
+        matches = fuzzyHits;
+        activeNeedleCount = fuzzyNeedles.length;
+      }
     }
 
     if (matches.length === 1) {
       const start = matches[0];
-      srcLines.splice(start, needleLines.length, ...newStr.split("\n"));
+      srcLines.splice(start, activeNeedleCount, ...newStr.split("\n"));
       current = srcLines.join("\n");
       applied++;
       continue;
+    }
+
+    // Include closest existing lines when a patch misses so small models can self-correct cleanly.
+    let hint = "";
+    if (matches.length === 0) {
+      const words = oldStr
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+      if (words.length > 0) {
+        let bestIdx = -1;
+        let bestScore = 0;
+        for (let r = 0; r < srcLines.length; r++) {
+          const low = srcLines[r].toLowerCase();
+          let score = 0;
+          for (const w of words) if (low.includes(w)) score++;
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = r;
+          }
+        }
+        if (bestIdx >= 0 && bestScore >= 1) {
+          const lo = Math.max(0, bestIdx - 1);
+          const hi = Math.min(srcLines.length - 1, bestIdx + 1);
+          const snippet = srcLines
+            .slice(lo, hi + 1)
+            .map((l, off) => `L${lo + off + 1}: ${l.slice(0, 120)}`)
+            .join("\n");
+          hint = ` Closest lines:\n${snippet}`;
+        }
+      }
     }
 
     return {
@@ -254,7 +345,7 @@ export function patchScratchpadContent(source: string, edits: ScratchpadEdit[]):
       error:
         matches.length > 1
           ? `Edit ${i + 1}: old_string matched ${matches.length} blocks after trimming whitespace. Add surrounding context.`
-          : `Edit ${i + 1}: old_string not found in current scratchpad.`,
+          : `Edit ${i + 1}: old_string not found in current scratchpad.${hint}`,
     };
   }
 

@@ -81,16 +81,24 @@ function parseNodeToken(raw: string): {
 
   let id = "";
   let inner = "";
+  let extraSub = "";
   let shape: FlowNodeShape | undefined;
 
+  // Tolerate small-model combo like `((VoiceNote)) [Input]`
+  const circSubM = token.match(/^\(\(([\s\S]+?)\)\)\s*\[([\s\S]+)\]$/);
   // Match shapes in order of longest delimiter first: [(...)], ((...)), [...], (...), {...}
-  const dbM = token.match(/^([A-Za-z0-9_.-]+)\s*\[\(([\s\S]+)\)\]$/);
-  const circM = !dbM ? token.match(/^([A-Za-z0-9_.-]+)\s*\(\(([\s\S]+)\)\)$/) : null;
-  const boxM = !dbM && !circM ? token.match(/^([A-Za-z0-9_.-]+)\s*\[([\s\S]+)\]$/) : null;
-  const pillM = !dbM && !circM && !boxM ? token.match(/^([A-Za-z0-9_.-]+)\s*\(([\s\S]+)\)$/) : null;
-  const diamM = !dbM && !circM && !boxM && !pillM ? token.match(/^([A-Za-z0-9_.-]+)\s*\{([\s\S]+)\}$/) : null;
+  // Leading ID is optional so both `API[Gateway | accent]` and `[Gateway | accent]` work cleanly.
+  const dbM = !circSubM ? token.match(/^([A-Za-z0-9_.-]*)\s*\[\(([\s\S]+)\)\]$/) : null;
+  const circM = !circSubM && !dbM ? token.match(/^([A-Za-z0-9_.-]*)\s*\(\(([\s\S]+)\)\)$/) : null;
+  const boxM = !circSubM && !dbM && !circM ? token.match(/^([A-Za-z0-9_.-]*)\s*\[([\s\S]+)\]$/) : null;
+  const pillM = !circSubM && !dbM && !circM && !boxM ? token.match(/^([A-Za-z0-9_.-]*)\s*\(([\s\S]+)\)$/) : null;
+  const diamM = !circSubM && !dbM && !circM && !boxM && !pillM ? token.match(/^([A-Za-z0-9_.-]*)\s*\{([\s\S]+)\}$/) : null;
 
-  if (dbM) {
+  if (circSubM) {
+    inner = circSubM[1];
+    extraSub = circSubM[2].trim();
+    shape = "circle";
+  } else if (dbM) {
     id = dbM[1];
     inner = dbM[2];
     shape = "db";
@@ -132,11 +140,16 @@ function parseNodeToken(raw: string): {
   }
 
   let label = body;
-  let sub = "";
+  let sub = extraSub;
   const semiIdx = body.indexOf("; ");
   if (semiIdx > 0) {
     label = body.slice(0, semiIdx).trim();
-    sub = body.slice(semiIdx + 2).trim();
+    sub = sub ? `${body.slice(semiIdx + 2).trim()} · ${sub}` : body.slice(semiIdx + 2).trim();
+  }
+
+  if (!id) {
+    const slug = label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "");
+    id = slug || `node:${label}`;
   }
 
   return { id, label: label || humanizeLabel(id), sub, shape, tone };
@@ -154,20 +167,38 @@ export function parseFlowGraph(bodyLines: string[], defaultDir: "lr" | "tb" = "l
   const edges: FlowEdge[] = [];
   const groups: FlowGroup[] = [];
   const groupStack: FlowGroup[] = [];
+  const explicitLabelIds = new Set<string>();
 
   const upsertNode = (tok: ReturnType<typeof parseNodeToken>): FlowNode | null => {
     if (!tok) return null;
-    let existing = nodeMap.get(tok.id);
+    let resolvedId = tok.id;
+    let existing = nodeMap.get(resolvedId);
+    // If a small model reuses a category prefix with a different explicit label
+    // (e.g. `Service[Transcribe] -> Service[Redact]`), disambiguate instead of
+    // overwriting the first node into a self-loop.
+    if (
+      existing &&
+      tok.label &&
+      explicitLabelIds.has(resolvedId) &&
+      existing.label.toLowerCase() !== tok.label.toLowerCase()
+    ) {
+      const labelSlug = tok.label
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, "_")
+        .replace(/^_|_$/g, "");
+      resolvedId = `${tok.id}__${labelSlug || nodes.length + 1}`;
+      existing = nodeMap.get(resolvedId);
+    }
     if (!existing) {
       existing = {
-        id: tok.id,
-        label: tok.label || humanizeLabel(tok.id),
+        id: resolvedId,
+        label: tok.label || humanizeLabel(resolvedId),
         sub: tok.sub || "",
         shape: tok.shape || "box",
         tone: tok.tone || "default",
         group: groupStack[groupStack.length - 1]?.id,
       };
-      nodeMap.set(tok.id, existing);
+      nodeMap.set(resolvedId, existing);
       nodes.push(existing);
     } else {
       if (tok.label) existing.label = tok.label;
@@ -178,6 +209,7 @@ export function parseFlowGraph(bodyLines: string[], defaultDir: "lr" | "tb" = "l
         existing.group = groupStack[groupStack.length - 1].id;
       }
     }
+    if (tok.label) explicitLabelIds.add(existing.id);
     const activeGroup = groupStack[groupStack.length - 1];
     if (activeGroup && !activeGroup.nodeIds.includes(existing.id)) {
       activeGroup.nodeIds.push(existing.id);
