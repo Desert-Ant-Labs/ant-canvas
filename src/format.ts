@@ -155,8 +155,8 @@ export function normalizeUnitSpec(unit = "", prefix = ""): { prefix: string; uni
   if (!effUnit) return { prefix: effPrefix, unit: "" };
 
   const low = effUnit.toLowerCase();
-  if (!effPrefix && CURRENCY_UNIT_PREFIX[low]) {
-    return { prefix: CURRENCY_UNIT_PREFIX[low], unit: "" };
+  if (CURRENCY_UNIT_PREFIX[low]) {
+    return { prefix: effPrefix || CURRENCY_UNIT_PREFIX[low], unit: "" };
   }
 
   // Match "K EUR", "M USD", "B GBP" or "EUR K", "USD M"

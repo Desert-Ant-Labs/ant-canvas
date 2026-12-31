@@ -143,7 +143,8 @@ export interface ImperativeOptions extends RenderOptions {
   columns?: string[];
   rows?: Array<Array<unknown>>;
   labels?: Array<string | number>;
-  values?: Array<number | string>;
+  values?: Array<number | string> | Array<Array<number | string>>;
+  series?: string[];
   datasets?: Array<{ label?: string; data?: Array<number | string> }>;
   source?: string;
 }

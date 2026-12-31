@@ -814,7 +814,7 @@ return {
   // Strict-CSP HTML output embeds __compute with zero eval and presets
   const html = buildScratchpadHtml({ kind: "app", title: "VRAM", content: yamlApp }, { theme: { preset: "dark" }, preferDark: true });
   assert.ok(html.includes("default-src 'none'"));
-  assert.ok(html.includes("function __compute(__s,fmt,usd)"));
+  assert.ok(html.includes("function __compute(__s,__fmt,__usd)"));
   assert.ok(html.includes('id="sp-app-root"'));
   assert.ok(html.includes("9B Q4"));
   assert.ok(html.includes('data-av-theme="dark"'));
@@ -884,4 +884,79 @@ test("declarative kind=app resilience: Gemma for-loops, destructuring, camelCase
     series: ["Cloud", "Local"],
   });
   assert.ok(typeof multiSvg === "string" && multiSvg.includes("<svg") && multiSvg.includes("Cloud") && multiSvg.includes("Local"));
+
+  // 3. Reassigned `const` auto-promoted to `let`, `const fmt` shadowing allowed, `document.getElementById` rejected with variable list
+  const constReassign = validateScratchpad({
+    kind: "app",
+    content: [
+      "controls:",
+      "  - id: modelSize",
+      "    min: 1",
+      "    max: 70",
+      "    value: 9",
+      "presets:",
+      "  - label: Big",
+      "    model_size: 70",
+      "---",
+      "const fmt = (v) => v.toFixed(1);",
+      "const acc = 0;",
+      "for (let i = 0; i < 3; i++) { acc += modelSize; }",
+      "return { kpis: [{ label: 'Sum', value: fmt(acc) }] };",
+    ].join("\n"),
+  });
+  assert.equal(constReassign.valid, true, JSON.stringify(constReassign.issues));
+  const constHtml = buildScratchpadHtml({
+    kind: "app",
+    title: "Test",
+    content: [
+      "controls:",
+      "  - id: modelSize",
+      "    min: 1",
+      "    max: 70",
+      "    value: 9",
+      "presets:",
+      "  - label: Big",
+      "    model_size: 70",
+      "---",
+      "const acc = 0;",
+      "acc += modelSize;",
+      "return { kpis: [{ label: 'Sum', value: acc }] };",
+    ].join("\n"),
+  });
+  assert.ok(constHtml.includes("let acc = 0;"), "reassigned const must promote to let");
+  assert.ok(constHtml.includes('"modelSize":70'), "snake_case preset key maps to camelCase control id");
+
+  const domBad = validateScratchpad({
+    kind: "app",
+    content: "controls:\n  - id: rate\n    min: 1\n    max: 10\n    value: 5\n---\nconst r = document.getElementById('rate').value;\nreturn { kpis: [{ label: 'R', value: r }] };",
+  });
+  assert.equal(domBad.valid, false);
+  assert.ok(domBad.issues.some((i) => i.message.includes("document.getElementById") && i.message.includes("rate")));
+
+  // 4. Double currency prevention ($22.5K$ -> $22.5K)
+  const dollarLine = renderCanvas("type: line\nunit: $\n| Year | Value |\n| --- | --- |\n| Yr 1 | $10,000 |\n| Yr 2 | $22,500 |");
+  assert.ok(!dollarLine.includes("K$"), "currency unit must not double-suffix");
+
+  // 5. YAML grid: 2 + panels: object-list form parses into a valid 2-panel grid
+  const yamlGrid = validateViz([
+    "grid: 2",
+    "panels:",
+    "  - type: kpi",
+    "    title: System Health",
+    "    metrics:",
+    "      - Metric: Latency",
+    "        Value: 18ms",
+    "      - Metric: Memory",
+    "        Value: 2.5GB",
+    "  - type: bar",
+    "    title: Comparison",
+    "    data:",
+    "      - Category: Mobile",
+    "        Value: 22ms",
+    "      - Category: Desktop",
+    "        Value: 14ms",
+  ].join("\n"));
+  assert.equal(yamlGrid.valid, true, JSON.stringify(yamlGrid.issues));
+  assert.equal(yamlGrid.spec?.type, "grid");
+  assert.equal(yamlGrid.spec?.children?.length, 2);
 });

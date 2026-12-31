@@ -242,6 +242,17 @@ function normalizeControl(raw: Record<string, unknown>, used: Set<string>, idx: 
   };
 }
 
+function buildValidIdMap(controls: AppControlSpec[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const c of controls) {
+    const low = c.id.toLowerCase();
+    m.set(low, c.id);
+    const flat = low.replace(/_/g, "");
+    if (!m.has(flat)) m.set(flat, c.id);
+  }
+  return m;
+}
+
 function normalizePreset(raw: Record<string, unknown>, validIds: Map<string, string>): AppPresetSpec | null {
   const label = String(raw.label ?? raw.name ?? raw.title ?? "").trim();
   if (!label) return null;
@@ -257,7 +268,8 @@ function normalizePreset(raw: Record<string, unknown>, validIds: Map<string, str
     const mapped =
       validIds.get(low) ??
       validIds.get(low.replace(/[^a-z0-9_$]+/g, "_")) ??
-      validIds.get(snake);
+      validIds.get(snake) ??
+      validIds.get(low.replace(/[^a-z0-9]+/g, ""));
     if (!mapped) continue;
     if (typeof v === "number" || typeof v === "boolean") values[mapped] = v;
     else if (typeof v === "string") values[mapped] = parseScalar(v);
@@ -310,7 +322,7 @@ function parseInlineObject(raw: string): Record<string, unknown> {
 
 function canCompileCompute(code: string, bindings: string): boolean {
   try {
-    new Function("__s", "fmt", "usd", `"use strict";var state=__s;${bindings}\n${code}`);
+    new Function("__s", "__fmt", "__usd", `"use strict";var state=__s,fmt=__fmt,usd=__usd;${bindings}\n${code}`);
     return true;
   } catch {
     return false;
@@ -325,16 +337,23 @@ function normalizeComputeBody(rawCode: string, controls: AppControlSpec[] = []):
     code = `${code}\nreturn compute(state);`;
   }
   const { bindings, allNames } = buildVarBindings(controls);
-  if (allNames.length > 0) {
-    const idGroup = allNames.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-    // Only rewrite statement-start `const`/`let <controlId> =` to `var <controlId> =` so TDZ self-shadowing
-    // (`const model_size = Number(model_size)`) works cleanly without breaking comma declarators.
-    code = code.replace(new RegExp(`(^|[;\\n{])([ \\t]*)(?:const|let)\\s+(${idGroup})\\s*=`, "g"), "$1$2var $3 =");
-    // Also rewrite `const { ... } = state` destructuring when it redeclares a bound control variable.
-    code = code.replace(/(^|[;\n{])([ \t]*)(?:const|let)(\s*\{[^}]+\}\s*=)/g, (full, p1: string, p2: string, rest: string) => {
-      return new RegExp(`\\b(?:${idGroup})\\b`).test(rest) ? `${p1}${p2}var${rest}` : full;
-    });
-  }
+  const boundNames = [...allNames, "state", "fmt", "usd"];
+  const idGroup = boundNames.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  // Only rewrite statement-start `const`/`let <boundId> =` to `var <boundId> =` so TDZ self-shadowing
+  // (`const model_size = Number(model_size)`) and helper shadowing (`const fmt = ...`) work cleanly.
+  code = code.replace(new RegExp(`(^|[;\\n{}])([ \\t]*)(?:const|let)\\s+(${idGroup})\\s*=`, "g"), "$1$2var $3 =");
+  // Also rewrite `const { ... } = state` destructuring when it redeclares a bound control variable.
+  code = code.replace(/(^|[;\n{}])([ \t]*)(?:const|let)(\s*\{[^}]+\}\s*=)/g, (full, p1: string, p2: string, rest: string) => {
+    return new RegExp(`\\b(?:${idGroup})\\b`).test(rest) ? `${p1}${p2}var${rest}` : full;
+  });
+  // Promote simple `const x = ...` to `let x = ...` when `x` is later reassigned (`x =`, `x +=`, `x++`),
+  // preventing `TypeError: Assignment to constant variable` from small models.
+  code = code.replace(/(^|[;\n{}])([ \t]*)const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=/g, (full, p1: string, p2: string, name: string, offset: number) => {
+    const after = code.slice(offset + full.length);
+    const escName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const reassignRe = new RegExp(`(?:^|[^.\\w$])${escName}\\s*(?:=(?![=>])|[+\\-*/%]=|\\+\\+|--)`);
+    return reassignRe.test(after) ? `${p1}${p2}let ${name} =` : full;
+  });
   // Syntax-error-only fallback repair for small-model punctuation drops (e.g. Gemma 4 omitting semicolons
   // inside classic 3-clause `for (let y = 0 y <= years y++)` headers). Never touches already-valid JS.
   if (code && !canCompileCompute(code, bindings)) {
@@ -370,7 +389,7 @@ export function parseAppSpec(rawSource: string, fallbackTitle = ""): { spec?: Pa
       const controls = rawControls
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
         .map((c, idx) => normalizeControl(c, used, idx));
-      const validIds = new Map(controls.map((c) => [c.id.toLowerCase(), c.id]));
+      const validIds = buildValidIdMap(controls);
       const rawPresets = Array.isArray(obj.presets) ? obj.presets : [];
       const presets = rawPresets
         .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
@@ -524,7 +543,7 @@ export function parseAppSpec(rawSource: string, fallbackTitle = ""): { spec?: Pa
 
   const used = new Set<string>();
   const controls = rawControls.map((c, idx) => normalizeControl(c, used, idx));
-  const validIds = new Map(controls.map((c) => [c.id.toLowerCase(), c.id]));
+  const validIds = buildValidIdMap(controls);
   const presets = rawPresets
     .map((p) => normalizePreset(p, validIds))
     .filter((p): p is AppPresetSpec => p !== null);
@@ -579,13 +598,20 @@ export function validateAppSpec(rawSource: string, fallbackTitle = ""): {
       severity: "error",
       message: "App compute code must include a `return { kpis: [...], chart: {...} }` statement.",
     });
+  } else if (/\bdocument\s*\.\s*(?:getElementById|querySelector|querySelectorAll|getElementsBy)/i.test(spec.compute)) {
+    const ids = spec.controls.map((c) => c.id).join(", ");
+    issues.push({
+      line: 1,
+      severity: "error",
+      message: `In kind='app', do not call document.getElementById/querySelector inside compute. Read control variables directly (${ids}) or via state.`,
+    });
   }
   if (issues.length > 0) return { valid: false, spec, issues };
 
   // Syntax-check ONLY (never invoke on host).
   const { bindings } = buildVarBindings(spec.controls);
   try {
-    new Function("__s", "fmt", "usd", `"use strict";var state=__s;${bindings}\n${spec.compute}`);
+    new Function("__s", "__fmt", "__usd", `"use strict";var state=__s,fmt=__fmt,usd=__usd;${bindings}\n${spec.compute}`);
   } catch (err) {
     if (err instanceof SyntaxError) {
       issues.push({
@@ -628,7 +654,7 @@ export function buildAppRuntimeHtml(rawSource: string, fallbackTitle = ""): stri
 
   const runtime = [
     `(function(){var S=${specJson};`,
-    `function __compute(__s,fmt,usd){"use strict";var state=__s;${varBindings}\n${safeBody}\n}`,
+    `function __compute(__s,__fmt,__usd){"use strict";var state=__s,fmt=__fmt,usd=__usd;${varBindings}\n${safeBody}\n}`,
     `function __fd(d){return typeof d==="number"&&isFinite(d)?Math.max(0,Math.min(8,Math.round(d))):0;}`,
     `function usd(n,d){var x=Number(n);var fd=__fd(d);return isFinite(x)?"$"+x.toLocaleString("en-US",{minimumFractionDigits:fd,maximumFractionDigits:fd}):String(n==null?"":n);}`,
     `function fmt(n,d){if(d==="currency"||d==="$"||d==="usd")return usd(n,2);if(d==="percent"||d==="%"){var p=Number(n);return isFinite(p)?p.toLocaleString("en-US",{maximumFractionDigits:1})+"%":String(n==null?"":n);}var x=Number(n);return isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:__fd(d)}):String(n==null?"":n);}`,

@@ -69,7 +69,7 @@ export const SCRATCHPAD_KIT_CSS = [
   ".badge.is-warning{background:var(--av-warning-bg);color:var(--av-warning);border-color:transparent}",
   ".badge.is-negative{background:var(--av-negative-bg);color:var(--av-negative);border-color:transparent}",
   ".seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:var(--av-fill);border:1px solid var(--av-border)}",
-  ".seg button{height:26px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--av-muted);font-size:.75rem;font-weight:500;box-shadow:none}",
+  ".seg button{min-height:26px;height:auto;padding:4px 10px;border:0;border-radius:7px;background:transparent;color:var(--av-muted);font-size:.75rem;line-height:1.2;font-weight:500;box-shadow:none}",
   ".seg button:hover{background:transparent;color:var(--av-ink)}",
   ".seg button.is-active,.seg button[aria-pressed='true']{background:var(--av-surface);color:var(--av-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.09)}",
   "button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--av-border);background:var(--av-surface);color:var(--av-ink);font:500 .78rem/1 var(--av-font);cursor:pointer;transition:background .12s,border-color .12s,color .12s}",

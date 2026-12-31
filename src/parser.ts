@@ -309,13 +309,128 @@ function parseTableFromJSON(rawJson: string): string[][] | null {
 }
 
 /**
+ * Convert natural YAML `grid: 2` / `type: grid` + `panels:` object-list blocks
+ * (commonly emitted by 2B-4B models) into standard `type: grid` + `---` panel syntax.
+ */
+function yamlPanelsGridToSource(raw: string): string | null {
+  const lines = raw.split("\n");
+  let panelsIdx = -1;
+  let isGrid = false;
+  let cols = "";
+  let title = "";
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t) continue;
+    const gm = t.match(/^grid\s*:\s*(\d+)\s*$/i);
+    if (gm) {
+      isGrid = true;
+      cols = gm[1];
+      continue;
+    }
+    if (/^(?:type|chart|kind)\s*:\s*(?:grid|dashboard)\s*$/i.test(t)) {
+      isGrid = true;
+      continue;
+    }
+    const cm = t.match(/^(?:columns|cols)\s*:\s*(\d+)\s*$/i);
+    if (cm) {
+      cols = cm[1];
+      continue;
+    }
+    const tm = t.match(/^title\s*:\s*(.+)$/i);
+    if (tm && panelsIdx === -1) {
+      title = stripQuotes(tm[1]);
+      continue;
+    }
+    if (/^panels\s*:\s*$/i.test(t)) {
+      panelsIdx = i;
+      break;
+    }
+  }
+  if (!isGrid || panelsIdx < 0) return null;
+
+  const rest = lines.slice(panelsIdx + 1);
+  // Find panel-item indentation from the first `- type:` / `- chart:` / `- kind:` line
+  let itemIndent = -1;
+  for (const l of rest) {
+    const m = l.match(/^(\s*)-\s+(?:type|chart|kind)\s*:/i);
+    if (m) {
+      itemIndent = m[1].length;
+      break;
+    }
+  }
+  if (itemIndent < 0) return null;
+
+  const rawPanels: string[][] = [];
+  let cur: string[] = [];
+  for (const l of rest) {
+    const m = l.match(/^(\s*)-\s+(.*)$/);
+    if (m && m[1].length === itemIndent && /^(?:type|chart|kind)\s*:/i.test(m[2].trim())) {
+      if (cur.length) rawPanels.push(cur);
+      cur = [m[2].trim()];
+    } else if (cur.length) {
+      const stripLen = Math.min(itemIndent + 2, (l.match(/^\s*/) || [""])[0].length);
+      cur.push(l.slice(stripLen));
+    }
+  }
+  if (cur.length) rawPanels.push(cur);
+  if (rawPanels.length === 0) return null;
+
+  const panelSources: string[] = [];
+  for (const panelLines of rawPanels) {
+    const headerLines: string[] = [];
+    const dataRows: Array<Record<string, string>> = [];
+    let inDataList = false;
+    let curRow: Record<string, string> | null = null;
+    for (const pl of panelLines) {
+      const pt = pl.trim();
+      if (!pt) continue;
+      if (!inDataList && /^(?:metrics|data|rows|items|values)\s*:\s*$/i.test(pt)) {
+        inDataList = true;
+        continue;
+      }
+      if (inDataList) {
+        const lm = pt.match(/^-\s+([A-Za-z0-9 _-]+?)\s*:\s*(.*)$/);
+        if (lm) {
+          if (curRow && Object.keys(curRow).length) dataRows.push(curRow);
+          curRow = { [lm[1].trim()]: stripQuotes(lm[2]) };
+          continue;
+        }
+        const kvm = pt.match(/^([A-Za-z0-9 _-]+?)\s*:\s*(.*)$/);
+        if (kvm && curRow) {
+          curRow[kvm[1].trim()] = stripQuotes(kvm[2]);
+          continue;
+        }
+      }
+      headerLines.push(pt);
+    }
+    if (curRow && Object.keys(curRow).length) dataRows.push(curRow);
+    if (dataRows.length > 0) {
+      const keys = Array.from(new Set(dataRows.flatMap((r) => Object.keys(r))));
+      headerLines.push(`| ${keys.join(" | ")} |`);
+      headerLines.push(`| ${keys.map(() => "---").join(" | ")} |`);
+      for (const r of dataRows) {
+        headerLines.push(`| ${keys.map((k) => String(r[k] ?? "").replace(/\|/g, "\\|")).join(" | ")} |`);
+      }
+    }
+    panelSources.push(headerLines.join("\n"));
+  }
+
+  const out: string[] = ["type: grid"];
+  if (title) out.push(`title: ${title}`);
+  if (cols) out.push(`columns: ${cols}`);
+  out.push("---");
+  out.push(panelSources.join("\n---\n"));
+  return out.join("\n");
+}
+
+/**
  * Parse and validate a `viz` / `chart` block. Returns structured line-numbered
  * diagnostics for harness validation plus the parsed VizSpec when valid.
  */
 export function validateViz(source: string): ValidationResult {
   const issues: ValidationIssue[] = [];
   const rawNorm = String(source ?? "").replace(/\r\n?/g, "\n");
-  const norm = jsonObjectToSource(rawNorm) ?? rawNorm;
+  const norm = jsonObjectToSource(rawNorm) ?? yamlPanelsGridToSource(rawNorm) ?? rawNorm;
   // Strip accidental nested markdown fences (e.g. ```canvas inside a grid panel).
   const lines = norm
     .split("\n")
